@@ -3,8 +3,8 @@
 │ IN THE PATH                                                                  │
 │ › ○ System proxy     none                                                    │
 │   ○ VPN              Corp VPN                   Disconnected  (com.example.… │
-│   ● Network ext      com.example.proxy.nwexte…  activated enabled            │
-│   ● Network ext      com.example.filter.nwext…  activated enabled            │
+│   ● Network ext      com.example.proxy.nwextension  activated enabled        │
+│   ● Network ext      com.example.filter.nwextension  activated enabled       │
 │   ● Managed payload  com.apple.webcontent-filter                             │
 │ TRUST                                                                        │
 │   ● Extra CA  ca.office.example.com  Example Corp  expires 2033-06-30        │

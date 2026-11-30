@@ -42,4 +42,8 @@ The initial feature set. It becomes 0.1.0 when the first tag is pushed.
   needs no `sudo`, it runs external commands only by absolute path through one
   runner, and every test fixture is synthetic.
 
+### Fixed
+
+- Long identifiers in the Network view use spare space on their own row.
+
 [Unreleased]: https://github.com/phspagiari/onair/commits/main

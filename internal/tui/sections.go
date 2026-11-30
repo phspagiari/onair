@@ -152,9 +152,13 @@ func (c columns) body(cells []string, avail int) string {
 	case 2:
 		return pr(cells[0], c.label) + strings.Repeat(" ", cellGap) + trunc(cells[1], avail-c.label-cellGap)
 	}
+	last := strings.Join(cells[2:], "  ")
 	rest := avail - c.label - c.middle - 2*cellGap
-	return pr(cells[0], c.label) + strings.Repeat(" ", cellGap) + pr(cells[1], c.middle) +
-		strings.Repeat(" ", cellGap) + trunc(strings.Join(cells[2:], "  "), rest)
+	// Keep the section's alignment unless the middle cell needs unused space on this row.
+	spare := max(rest-lipgloss.Width(last), 0)
+	borrow := min(max(lipgloss.Width(cells[1])-c.middle, 0), spare)
+	return pr(cells[0], c.label) + strings.Repeat(" ", cellGap) + pr(cells[1], c.middle+borrow) +
+		strings.Repeat(" ", cellGap) + trunc(last, rest-borrow)
 }
 
 // sectionLines renders the visible window of the list, vis lines from top, each at most

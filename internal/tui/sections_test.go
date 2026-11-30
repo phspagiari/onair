@@ -222,3 +222,21 @@ func TestSectionLinesAnyWidth(t *testing.T) {
 		}
 	}
 }
+
+func TestSectionLinesLendUnusedRightColumnToLongID(t *testing.T) {
+	const id = "com.example.network.extension.provider"
+	items := flatten([]rows.Section{{Title: "IN THE PATH", Rows: []rows.Row{
+		{Cells: []string{"VPN", "Example", "A long third cell that may be clipped"}},
+		{Cells: []string{"Extension", id, "on"}},
+	}}})
+	const width = 58
+	lines := sectionLines(items, 2, 0, len(items), width)
+	if !strings.Contains(lines[2], id+"  on") {
+		t.Errorf("extension line does not use its spare width: %q", lines[2])
+	}
+	for _, line := range lines {
+		if got := lipgloss.Width(line); got > width {
+			t.Errorf("line is %d columns, want at most %d: %q", got, width, line)
+		}
+	}
+}
