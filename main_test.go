@@ -311,6 +311,24 @@ func TestViewGetsTheReadersAndTheDialer(t *testing.T) {
 	}
 }
 
+// The live view reads traffic agents through the same bounded readers as status, and
+// knows onair's user id, which the Apps view needs to tell whose sockets lsof can see.
+func TestViewGetsTheBoundedReadersAndUID(t *testing.T) {
+	e := testEnv(&runner.Fake{})
+	e.readTail = func(string, int64) ([]byte, error) { return nil, nil }
+	e.readAtMost = func(string, int64) ([]byte, error) { return nil, nil }
+	e.uid = 501
+	calls := recordTUI(&e, nil)
+	var out, errb bytes.Buffer
+	if code := run(nil, "darwin", e, &out, &errb); code != 0 {
+		t.Fatalf("code = %d, stderr %q", code, errb.String())
+	}
+	got := (*calls)[0]
+	if got.ReadTail == nil || got.ReadAtMost == nil || got.UID != 501 {
+		t.Errorf("options: ReadTail %v ReadAtMost %v UID %d", got.ReadTail != nil, got.ReadAtMost != nil, got.UID)
+	}
+}
+
 func TestViewNotLaunchedOnBadUsage(t *testing.T) {
 	for _, args := range [][]string{{"--backfill", "soon"}, {"--backfill", "0s"}, {"bogus"}, {"-h"}, {"status"}} {
 		e := testEnv(&runner.Fake{})

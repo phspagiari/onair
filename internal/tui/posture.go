@@ -74,7 +74,7 @@ func (m *Model) postureCmd() tea.Cmd {
 	m.post.last = m.opt.Now()
 	seq := m.post.seq
 	ctx, r := m.ctx, m.r
-	in := collect.PostureInput{ReadDir: m.opt.ReadDir, ReadFile: m.opt.ReadFile, Home: m.opt.Home}
+	in := collect.PostureInput{ReadDir: m.opt.ReadDir, ReadFile: m.opt.ReadFile, Home: m.opt.Home, ReadTail: m.opt.ReadTail, ReadAtMost: m.opt.ReadAtMost}
 	return func() tea.Msg {
 		n, mg, certs := collect.Posture(ctx, r, in)
 		return postureMsg{seq: seq, net: n, mgmt: mg, certs: certs}

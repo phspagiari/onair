@@ -172,7 +172,11 @@ func runView(args []string, e env, stdout, stderr io.Writer) int {
 		Home:     e.home,
 		ReadFile: e.readFile,
 		ReadDir:  e.readDir,
-		Chain:    e.chain, // reached only by the t key in the Network view
+		Chain:    e.chain, // reached only by the t key in the Network and Apps views
+
+		ReadTail:   e.readTail,
+		ReadAtMost: e.readAtMost,
+		UID:        e.uid,
 	})
 	switch {
 	case errors.Is(err, tea.ErrInterrupted): // an external SIGINT: a quiet exit, as a shell expects

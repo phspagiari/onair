@@ -14,6 +14,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/phspagiari/onair/internal/agents/source"
 	"github.com/phspagiari/onair/internal/browser"
 	"github.com/phspagiari/onair/internal/format"
 	"github.com/phspagiari/onair/internal/model"
@@ -23,6 +24,7 @@ import (
 	"github.com/phspagiari/onair/internal/sensors"
 )
 
+// Options are what the live view needs from the outside world.
 type Options struct {
 	Backfill time.Duration    // how far back `log show` reads; 0 means 12h
 	Now      func() time.Time // nil means time.Now
@@ -33,6 +35,10 @@ type Options struct {
 	ReadFile browser.ReadFile                    // reads the browsers' permission files; nil disables site attribution
 	ReadDir  func(string) ([]os.DirEntry, error) // lists /Library/Managed Preferences; nil marks the domains unknown
 	Chain    network.ChainFunc                   // dials one host for the TLS check, which only the t key starts
+
+	ReadTail   source.ReadTail   // reads the end of a traffic agent's log; nil marks the flows unknown
+	ReadAtMost source.ReadAtMost // reads a traffic agent's policy file, bounded; nil = ReadFile and a size check
+	UID        int               // os.Getuid(): which of an app's processes lsof can see without root
 }
 
 const (
