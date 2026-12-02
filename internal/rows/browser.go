@@ -192,8 +192,9 @@ func (g *extGroup) row() Row {
 }
 
 // browserExtRows is one row per browser and extension id, then the "?" row of each
-// profile that could not be read. "none" only when nothing is shown and nothing failed:
-// an unreadable policy leaves PolicyListed unknown, so "none" would then be a guess.
+// profile that could not be read, then one "?" row when a browser policy could not be
+// read (it leaves PolicyListed unknown, so the list may be short). "none" only when
+// nothing is shown and nothing failed.
 func browserExtRows(m model.Management) []Row {
 	var rs []Row
 	groups := groupBrowserExtensions(m.BrowserExtensions)
@@ -208,12 +209,11 @@ func browserExtRows(m model.Management) []Row {
 		policyErr = policyErr || b.Err != ""
 	}
 	switch {
-	case len(groups) > 0 || len(m.BrowserProfileErrs) > 0:
 	case policyErr:
-		// The policy error rows are under CLOUD MANAGEMENT; this section still must not
-		// read as empty.
+		// The policy error rows are under CLOUD MANAGEMENT. Policy decides which
+		// extensions are worth a row, so this list may be incomplete and says so.
 		rs = append(rs, errRow("Extension", "browser policy unreadable"))
-	default:
+	case len(groups) == 0 && len(m.BrowserProfileErrs) == 0:
 		rs = append(rs, noneRow("Extension"))
 	}
 	return rs

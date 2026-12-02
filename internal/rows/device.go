@@ -1,8 +1,6 @@
 package rows
 
 import (
-	"strings"
-
 	"github.com/phspagiari/onair/internal/model"
 )
 
@@ -65,24 +63,44 @@ func splitExtensions(m model.Management, n model.Network) (network, device []mod
 	return network, device
 }
 
-// movedCategories maps the bundle id of each moved extension to the labels of its
-// categories other than network_extension, "endpoint security": unique, in order.
-func movedCategories(moved []model.SystemExtension) map[string]string {
-	labels := map[string][]string{}
-	for _, e := range moved {
-		if e.Category == categoryNetwork {
-			continue
-		}
-		l := categoryLabel(e.Category)
-		if !contains(labels[e.BundleID], l) {
-			labels[e.BundleID] = append(labels[e.BundleID], l)
+// extEntry is one extension of the Network view: every listing of one bundle id and
+// version, whichever category macOS files it under and whichever part lists it.
+type extEntry struct {
+	first    model.SystemExtension
+	labels   []string // categories other than network_extension, unique, in order
+	network  bool     // listed as a network_extension
+	endpoint bool     // listed as an endpoint_security client
+}
+
+// groupExtensions merges the network part's extensions and the moved ones into one
+// entry per bundle id and version, in order of first appearance. macOS lists a bundle
+// once per category, and the collector can keep more than one of those listings, so
+// without this one extension would be two rows; two versions (an upgrade waiting for a
+// reboot) stay two rows.
+func groupExtensions(lists ...[]model.SystemExtension) []*extEntry {
+	type key struct{ id, version string }
+	var order []*extEntry
+	byKey := map[key]*extEntry{}
+	for _, list := range lists {
+		for _, e := range list {
+			k := key{e.BundleID, e.Version}
+			g := byKey[k]
+			if g == nil {
+				g = &extEntry{first: e}
+				byKey[k] = g
+				order = append(order, g)
+			}
+			switch e.Category {
+			case categoryNetwork:
+				g.network = true
+				continue
+			case categoryEndpoint:
+				g.endpoint = true
+			}
+			g.labels = appendUnique(g.labels, categoryLabel(e.Category))
 		}
 	}
-	out := make(map[string]string, len(labels))
-	for id, ls := range labels {
-		out[id] = strings.Join(ls, " · ")
-	}
-	return out
+	return order
 }
 
 func contains(list []string, s string) bool {

@@ -177,3 +177,71 @@ func TestDeviceAndBrowserDoNotMutateTheirInput(t *testing.T) {
 		t.Error("building rows changed the snapshot")
 	}
 }
+
+// What the collector produces for a path-named bundle macOS lists under two
+// categories: both listings are in the network part (and the endpoint_security one in
+// the management part). It is one extension, so one row.
+func TestMovedBundleBothListingsInTheNetworkPartIsOneRow(t *testing.T) {
+	const id = "com.example.appproxy.agent"
+	ne, es := sysext("network_extension", id), sysext("endpoint_security", id)
+	m := model.Management{Extensions: []model.SystemExtension{es}}
+	n := model.Network{Extensions: []model.SystemExtension{ne, es}}
+	eq(t, "network", rowsWith(Network(n, zzt, m), id), []string{
+		TitleInPath + "|Network ext|" + id + "|activated enabled · endpoint security",
+	})
+	eq(t, "network without m", rowsWith(Network(n, zzt), id), []string{
+		TitleInPath + "|Network ext|" + id + "|activated enabled · endpoint security",
+	})
+	r := section(t, Network(n, zzt, m), TitleInPath).Rows[2]
+	eq(t, "detail", r.Detail, []string{esPhrase, "team CCCCCCCCCC", "version 2.0/200"})
+	if r.Hint != hintNetworkExt {
+		t.Errorf("hint = %q, want the network extensions pane", r.Hint)
+	}
+	eq(t, "device", rowsWith(Device(m, n), id), nil)
+}
+
+// Two versions of a moved bundle (an upgrade waiting for a reboot) are two rows, each
+// with its own state: neither is dropped and the old one does not stand for both.
+func TestMovedBundleWithTwoVersionsIsTwoRows(t *testing.T) {
+	const id = "com.example.shield.agent"
+	old := sysext("endpoint_security", id)
+	old.Version, old.State, old.Active = "1.0/100", "terminated waiting to uninstall on reboot", false
+	cur := sysext("endpoint_security", id)
+	m := model.Management{Extensions: []model.SystemExtension{old, cur}}
+	cfg := neCfg(model.NEKindAppTunnel, "Example Tunnel")
+	cfg.Providers = []string{id}
+	n := model.Network{Configurations: []model.NEConfig{cfg}}
+	got := cells(Section{Rows: section(t, Network(n, zzt, m), TitleInPath).Rows})
+	var ext []string
+	for _, c := range got {
+		if strings.Contains(c, "|Network ext|") {
+			ext = append(ext, c)
+		}
+	}
+	eq(t, "network", ext, []string{
+		"○|Network ext|" + id + "|terminated waiting to uninstall on reboot · app tunnel · endpoint security",
+		"●|Network ext|" + id + "|activated enabled · app tunnel · endpoint security",
+	})
+	eq(t, "device", rowsWith(Device(m, n), id), nil)
+}
+
+// An endpoint-security client moved to Network keeps what it can see, and its hint
+// points where it is turned off.
+func TestMovedEndpointSecurityOnlyKeepsItsPhraseAndHint(t *testing.T) {
+	const id = "com.example.shield.agent"
+	m := model.Management{Extensions: []model.SystemExtension{sysext("endpoint_security", id)}}
+	cfg := neCfg(model.NEKindContentFilter, "Example Filter")
+	cfg.Providers = []string{id}
+	n := model.Network{Configurations: []model.NEConfig{cfg}}
+	for _, r := range section(t, Network(n, zzt, m), TitleInPath).Rows {
+		if r.Cells[0] != "Network ext" {
+			continue
+		}
+		eq(t, "detail", r.Detail, []string{esPhrase, "team CCCCCCCCCC", "version 2.0/200"})
+		if r.Hint != hintSecurity {
+			t.Errorf("hint = %q, want the endpoint security pane", r.Hint)
+		}
+		return
+	}
+	t.Fatal("no Network ext row")
+}

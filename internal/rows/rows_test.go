@@ -845,6 +845,22 @@ func TestBrowserSectionOrder(t *testing.T) {
 	eq(t, "extensions", cells(browserExts(t, m)), []string{
 		"●|Extension|Example Clipper|all sites · user · 1 profile",
 		"?|Extensions|unknown|(Chrome Default: y)",
+		"?|Extension|unknown|(browser policy unreadable)",
+	})
+}
+
+// An unreadable policy leaves policy-listed unknown, so the list may be short even when
+// it is not empty: the section says so after the rows it has.
+func TestBrowserPolicyErrorNextToExtensions(t *testing.T) {
+	m := model.Management{
+		Browsers: []model.BrowserManagement{{Browser: chromeID, Err: "plist: unreadable"}},
+		BrowserExtensions: []model.BrowserExtension{
+			{Browser: chromeID, Profile: "Person 1", ID: idClipper, Name: "Example Clipper", Source: "user", Enabled: true, AllSites: true},
+		},
+	}
+	eq(t, "extensions", cells(browserExts(t, m)), []string{
+		"●|Extension|Example Clipper|all sites · user · 1 profile",
+		"?|Extension|unknown|(browser policy unreadable)",
 	})
 }
 

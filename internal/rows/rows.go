@@ -285,28 +285,23 @@ func inPathRows(n model.Network, moved []model.SystemExtension) []Row {
 	rs = append(rs, withStatus(vpns, "VPN", n.VPNsErr)...)
 
 	roles := extensionRoles(n.Configurations)
-	also := movedCategories(moved)
-	row := func(e model.SystemExtension) Row {
-		return Row{
-			Marker: present(e.Active),
-			Cells:  []string{"Network ext", e.BundleID, joinNonEmpty(" · ", e.State, roles[e.BundleID], also[e.BundleID])},
-			Detail: detail(e.Name, labelled("team", e.TeamID), labelled("version", e.Version)),
-			Hint:   hintNetworkExt,
-		}
-	}
 	var exts []Row
-	listed := map[string]bool{}
-	for _, e := range n.Extensions {
-		listed[e.BundleID] = true
-		exts = append(exts, row(e))
-	}
-	// A moved extension the network part does not list (a provider of a configuration
-	// that macOS files under another category) gets a row of its own, once per bundle id.
-	for _, e := range moved {
-		if !listed[e.BundleID] {
-			listed[e.BundleID] = true
-			exts = append(exts, row(e))
+	for _, g := range groupExtensions(n.Extensions, moved) {
+		e := g.first
+		d := detail(e.Name, labelled("team", e.TeamID), labelled("version", e.Version))
+		hint := hintNetworkExt
+		if g.endpoint {
+			d = detail(esPhrase, labelled("team", e.TeamID), labelled("version", e.Version))
+			if !g.network {
+				hint = hintSecurity // where an endpoint-security-only extension is turned off
+			}
 		}
+		exts = append(exts, Row{
+			Marker: present(e.Active),
+			Cells:  []string{"Network ext", e.BundleID, joinNonEmpty(" · ", e.State, roles[e.BundleID], strings.Join(g.labels, " · "))},
+			Detail: d,
+			Hint:   hint,
+		})
 	}
 	rs = append(rs, withStatus(exts, "Network ext", n.ExtensionsErr)...)
 	rs = append(rs, configurationRows(n)...)
