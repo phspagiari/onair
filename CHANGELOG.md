@@ -7,9 +7,15 @@ the binary reports is stamped from the tag at build time.
 
 ## [Unreleased]
 
-The initial feature set. It becomes 0.1.0 when the first tag is pushed.
+## [0.1.0] — 2026-12-02
+
+The initial feature set.
 
 ### Added
+
+- **Installer.** `curl -fsSL https://raw.githubusercontent.com/phspagiari/onair/main/install.sh | sh`
+  installs the release build for the Mac's architecture after checking it
+  against the release's `checksums.txt`, without `sudo`.
 
 - **Live view.** Which applications hold the camera, the microphone, screen
   capture and system audio, read from Control Center's `sensor-indicators`
@@ -48,4 +54,5 @@ The initial feature set. It becomes 0.1.0 when the first tag is pushed.
   needs no `sudo`, it runs external commands only by absolute path through one
   runner, and every test fixture is synthetic.
 
-[Unreleased]: https://github.com/phspagiari/onair/commits/main
+[Unreleased]: https://github.com/phspagiari/onair/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/phspagiari/onair/releases/tag/v0.1.0

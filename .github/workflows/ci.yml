@@ -65,6 +65,10 @@ jobs:
       - name: markdownlint
         uses: DavidAnson/markdownlint-cli2-action@v24.2.0
 
+      # shellcheck ships with the ubuntu runner image.
+      - name: shellcheck install.sh
+        run: shellcheck install.sh
+
       - name: actionlint
         env:
           ACTIONLINT_VERSION: 1.7.12

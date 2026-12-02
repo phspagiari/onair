@@ -104,22 +104,27 @@ it reads. A clean screen is not a guarantee ([SECURITY.md](SECURITY.md#threat-mo
 ## Quickstart
 
 **Requirements:** macOS. Your user must be in the `admin` group, because reading the unified log
-requires it (`id -Gn | tr ' ' '\n' | grep -x admin` prints `admin` if you are). Go 1.24 or newer
-to build from source.
+requires it (`id -Gn | tr ' ' '\n' | grep -x admin` prints `admin` if you are).
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/phspagiari/onair/main/install.sh | sh
+```
+
+The script picks the Apple silicon or Intel build of the latest release, checks it against the
+release's `checksums.txt`, and installs `onair` into `/usr/local/bin` when that is writable,
+otherwise `~/.local/bin`. It never uses `sudo`. Set `ONAIR_VERSION=v0.1.0` to pin a release and
+`ONAIR_INSTALL_DIR` to choose the directory. Read [install.sh](install.sh) before piping it to a
+shell if you prefer; it is short.
+
+The binaries are not notarised. curl sets no quarantine flag, so the installed binary runs; a
+tarball downloaded from the [releases page](https://github.com/phspagiari/onair/releases) with a
+browser is quarantined, and `xattr -d com.apple.quarantine ./onair` clears it.
+
+With Go 1.24 or newer, or from a clone:
 
 ```sh
 go install github.com/phspagiari/onair@latest
-```
-
-Release binaries for Apple silicon and Intel arrive with the first tag, as
-`onair_<version>_darwin_<arch>.tar.gz` with a `checksums.txt`, on the
-[releases page](https://github.com/phspagiari/onair/releases). The binaries are not
-notarised, so macOS quarantines a tarball downloaded with a browser: fetch it with `curl -L`,
-or clear the flag with `xattr -d com.apple.quarantine ./onair`. From a clone:
-
-```sh
 make build        # ./onair, with the version stamped from git describe
-./onair --version
 ```
 
 `onair --version` reports the release tag for a release binary and for

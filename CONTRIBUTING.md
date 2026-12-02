@@ -195,7 +195,8 @@ builds `darwin/arm64` and `darwin/amd64` with `CGO_ENABLED=0` and the tag
 stamped into `main.version`, packs each as
 `onair_<version>_darwin_<arch>.tar.gz` with `LICENSE` and `README.md`, writes
 `checksums.txt`, and creates the GitHub release with generated notes and those
-files attached. The notes list the merged pull requests by title, not
+files attached, then installs that release on a Mac with `install.sh` and
+checks the binary reports the tag. The notes list the merged pull requests by title, not
 `CHANGELOG.md`, so write the titles accordingly. Do not create the GitHub
 release by hand before pushing the tag: the workflow's `gh release create`
 fails when a release for that tag already exists. If the notes need more, edit

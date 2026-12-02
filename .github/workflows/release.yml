@@ -65,3 +65,19 @@ jobs:
             --generate-notes \
             --title "${TAG}" \
             dist/*.tar.gz dist/checksums.txt
+
+  # Install the release just published the way users do, on a Mac, and check the
+  # binary reports the tag. A broken archive or installer fails the run.
+  install-smoke:
+    needs: release
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: install.sh from the tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          dir="${RUNNER_TEMP}/onair-bin"
+          ONAIR_VERSION="${TAG}" ONAIR_INSTALL_DIR="${dir}" sh ./install.sh
+          "${dir}/onair" --version | tee /dev/stderr | grep -qxF "onair ${TAG}"
