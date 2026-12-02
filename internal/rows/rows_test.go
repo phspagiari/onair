@@ -706,7 +706,7 @@ func TestBrowserPolicyErrorIsUnknown(t *testing.T) {
 	s := browserSection(t, model.Management{Browsers: []model.BrowserManagement{
 		{Browser: chromeID, Err: "plist: unreadable"},
 	}})
-	eq(t, "rows", cells(s), []string{"?|Browser policy|unknown|(Chrome: plist: unreadable)", "○|Extension|none"})
+	eq(t, "rows", cells(s), []string{"?|Browser policy|unknown|(Chrome: plist: unreadable)"})
 }
 
 func TestBrowserSectionOrder(t *testing.T) {

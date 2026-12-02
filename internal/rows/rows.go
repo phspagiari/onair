@@ -565,7 +565,12 @@ func browserRows(m model.Management) []Row {
 		}
 		rs = append(rs, errRow("Extensions", prefix+e.Err))
 	}
-	if shown == 0 && len(m.BrowserProfileErrs) == 0 {
+	policyErr := false
+	for _, b := range m.Browsers {
+		policyErr = policyErr || b.Err != ""
+	}
+	// An unreadable policy leaves PolicyListed unknown, so "none" would be a guess.
+	if shown == 0 && len(m.BrowserProfileErrs) == 0 && !policyErr {
 		rs = append(rs, noneRow("Extension"))
 	}
 	return rs

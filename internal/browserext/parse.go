@@ -25,7 +25,8 @@ type Entry struct {
 	Name          string // manifest.name as recorded; may be empty or "__MSG_<key>__"
 	Version       string
 	DefaultLocale string // manifest.default_locale as recorded; may be empty
-	Location      int    // Chromium ManifestLocation; 0 when absent
+	Location      int    // Chromium ManifestLocation; meaningful only when LocationOK
+	LocationOK    bool   // location was present and an integer
 	Enabled       bool
 	Hosts         []string // active explicit ∪ scriptable host patterns, sorted unique
 	Path          string   // relative to <profile>/Extensions, or absolute for unpacked
@@ -66,7 +67,7 @@ func ParseSettings(data []byte) ([]Entry, error) {
 			continue
 		}
 		e := Entry{ID: id, Enabled: enabled(obj["disable_reasons"], obj["state"])}
-		_ = json.Unmarshal(obj["location"], &e.Location)
+		e.LocationOK = json.Unmarshal(obj["location"], &e.Location) == nil
 		_ = json.Unmarshal(obj["path"], &e.Path)
 		var manifest, perms map[string]json.RawMessage
 		_ = json.Unmarshal(obj["manifest"], &manifest)
@@ -82,8 +83,8 @@ func ParseSettings(data []byte) ([]Entry, error) {
 }
 
 // enabled is false when disable_reasons is a non-empty array or a non-zero number, or
-// when the legacy state is 0. An absent or null disable_reasons is no reason. Any other
-// shape counts as a reason: a value we cannot read never makes an extension enabled.
+// when the legacy state is 0. An absent or null disable_reasons is no reason, and so is
+// a shape we do not know: an unreadable value must not hide an extension from the rows.
 func enabled(reasons, state json.RawMessage) bool {
 	if strings.TrimSpace(string(state)) == "0" {
 		return false
@@ -100,7 +101,7 @@ func enabled(reasons, state json.RawMessage) bool {
 	if json.Unmarshal(reasons, &n) == nil {
 		return n.String() == "0"
 	}
-	return false
+	return true
 }
 
 // hosts is the union of the string members of the JSON arrays, sorted and unique.

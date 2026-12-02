@@ -138,3 +138,23 @@ func TestEnrollmentTokenNeverLeavesTheParser(t *testing.T) {
 		t.Errorf("status text lacks the cloud-managed row:\n%s", text.String())
 	}
 }
+
+func TestEmptySlicesNestedBrowserSlices(t *testing.T) {
+	s := model.Snapshot{Management: model.Management{
+		BrowserExtensions: []model.BrowserExtension{{ID: extClipper}},
+		Browsers:          []model.BrowserManagement{{Browser: "com.google.Chrome"}},
+	}}
+	EmptySlices(&s)
+	js, err := json.Marshal(s.Management)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"hosts":[]`, `"forced_ids":[]`, `"browser_profile_errors":[]`} {
+		if !strings.Contains(string(js), want) {
+			t.Errorf("missing %s in %s", want, js)
+		}
+	}
+	if strings.Contains(string(js), "null") {
+		t.Errorf("null in %s", js)
+	}
+}

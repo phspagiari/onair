@@ -44,15 +44,7 @@ func Collect(home string, read browser.ReadFile) ([]model.BrowserExtension, []mo
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		var profiles []Profile
-		if err == nil {
-			profiles, err = ParseLocalState(raw)
-		}
-		if err != nil {
-			errs = append(errs, model.BrowserProfileErr{Browser: fam.BundleID, Err: err.Error()})
-			continue
-		}
-
+		// The browser is installed: its policy is read even when its profiles cannot be.
 		forced := map[string]bool{}
 		if domain, ok := policyDomains[fam.BundleID]; ok {
 			bm := policy(home, domain, read)
@@ -61,6 +53,15 @@ func Collect(home string, read browser.ReadFile) ([]model.BrowserExtension, []mo
 				forced[id] = true
 			}
 			mgmt = append(mgmt, bm)
+		}
+
+		var profiles []Profile
+		if err == nil {
+			profiles, err = ParseLocalState(raw)
+		}
+		if err != nil {
+			errs = append(errs, model.BrowserProfileErr{Browser: fam.BundleID, Err: err.Error()})
+			continue
 		}
 
 		for _, p := range profiles {
@@ -82,7 +83,7 @@ func Collect(home string, read browser.ReadFile) ([]model.BrowserExtension, []mo
 					ID:           e.ID,
 					Name:         ResolveName(e, extRoot, read),
 					Version:      e.Version,
-					Source:       Source(e.Location),
+					Source:       entrySource(e),
 					PolicyListed: forced[e.ID],
 					Enabled:      e.Enabled,
 					AllSites:     AllSites(e.Hosts),
@@ -181,9 +182,15 @@ func ResolveName(e Entry, extRoot string, read browser.ReadFile) string {
 	if name != "" && msgKey(name) == "" {
 		return name
 	}
-	dir, ok := extDir(extRoot, e.Path)
+	if e.LocationOK && (e.Location == 5 || e.Location == 10) {
+		return orID(name, e.ID) // a component ships inside the browser and is never a row
+	}
+	// Only an unpacked extension may live at an absolute path; an entry whose location
+	// is unknown is held to its relative path.
+	unpacked := e.LocationOK && (e.Location == 4 || e.Location == 8)
+	dir, ok := extDir(extRoot, e.Path, unpacked)
 	if !ok {
-		return e.ID
+		return orID(name, e.ID)
 	}
 	locale := e.DefaultLocale
 	if raw, err := read(filepath.Join(dir, "manifest.json")); err == nil {
@@ -221,14 +228,23 @@ func ResolveName(e Entry, extRoot string, read browser.ReadFile) string {
 	if json.Unmarshal(raw, &msgs) != nil {
 		return e.ID
 	}
-	for k, v := range msgs {
-		if !strings.EqualFold(k, key) {
-			continue
+	// The exact key first, then the case-insensitive matches in sorted order, so the
+	// answer does not depend on map order.
+	keys := make([]string, 0, len(msgs))
+	for k := range msgs {
+		if k != key && strings.EqualFold(k, key) {
+			keys = append(keys, k)
 		}
+	}
+	sort.Strings(keys)
+	if _, ok := msgs[key]; ok {
+		keys = append([]string{key}, keys...)
+	}
+	for _, k := range keys {
 		var m struct {
 			Message string `json:"message"`
 		}
-		if json.Unmarshal(v, &m) == nil && m.Message != "" {
+		if json.Unmarshal(msgs[k], &m) == nil && m.Message != "" {
 			return m.Message
 		}
 	}
@@ -243,14 +259,14 @@ func msgKey(name string) string {
 	return name[len("__MSG_") : len(name)-len("__")]
 }
 
-// extDir is the extension directory for path, and false when path is empty or a
-// relative path that does not stay strictly inside extRoot.
-func extDir(extRoot, path string) (string, bool) {
+// extDir is the extension directory for path, and false when path is empty, absolute
+// for an extension that is not unpacked, or relative and not strictly inside extRoot.
+func extDir(extRoot, path string, unpacked bool) (string, bool) {
 	if path == "" {
 		return "", false
 	}
 	if filepath.IsAbs(path) {
-		return filepath.Clean(path), true
+		return filepath.Clean(path), unpacked
 	}
 	dir := filepath.Join(extRoot, path)
 	rel, err := filepath.Rel(extRoot, dir)
@@ -279,4 +295,21 @@ func plainToken(s string) bool {
 // inside the data directory: not empty, not "." or "..", no path separator.
 func plainName(s string) bool {
 	return s != "" && s != "." && s != ".." && !strings.ContainsAny(s, `/\`)
+}
+
+// orID is name, or id when name is empty or an unresolved placeholder.
+func orID(name, id string) string {
+	if name == "" || msgKey(name) != "" {
+		return id
+	}
+	return name
+}
+
+// entrySource is Source of the entry's location, or "location ?" when the settings
+// held no readable location: a value that was not read is not shown as one.
+func entrySource(e Entry) string {
+	if !e.LocationOK {
+		return "location ?"
+	}
+	return Source(e.Location)
 }

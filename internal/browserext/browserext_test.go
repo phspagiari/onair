@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/phspagiari/onair/internal/model"
+	"github.com/phspagiari/onair/internal/rows"
 )
 
 const (
@@ -92,7 +93,7 @@ func TestCollectFixtures(t *testing.T) {
 	}{
 		{idClipper, "Example Clipper", "user", true, true, false, []string{"<all_urls>"}},
 		{idAgent, "Example Agent", "policy", true, false, true, []string{"https://agent.example.com/*"}},
-		{idNotes, "Example Notes", "user", true, false, true, []string{"https://notes.example.com/*"}},
+		{idNotes, "Example Notes", "user", true, false, false, []string{"https://notes.example.com/*"}},
 		{idComponent, "Example Component", "component", true, true, false, []string{"<all_urls>"}},
 		{idDisabled, "Example Disabled", "user", false, true, false, []string{"*://*/*"}},
 		{idMsg, "Example Translator", "user", true, true, false, []string{"https://*/*"}},
@@ -139,7 +140,7 @@ func TestCollectFixtures(t *testing.T) {
 	wantMgmt := []model.BrowserManagement{{
 		Browser:      "com.google.Chrome",
 		CloudManaged: true,
-		ForcedIDs:    []string{idAgent, idNotes, "jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj", "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk", "llllllllllllllllllllllllllllllll"},
+		ForcedIDs:    []string{idAgent, "jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj", "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk", "llllllllllllllllllllllllllllllll", "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"},
 	}}
 	if !reflect.DeepEqual(browsers, wantMgmt) {
 		t.Errorf("browsers = %+v\nwant %+v", browsers, wantMgmt)
@@ -341,8 +342,11 @@ func TestParseSettingsOddFields(t *testing.T) {
 	if got[1].Enabled {
 		t.Error("legacy state 0 is disabled")
 	}
-	if got[2].Enabled {
-		t.Error("an unreadable disable_reasons must not count as enabled")
+	if !got[2].Enabled {
+		t.Error("an unknown disable_reasons shape must not hide the extension")
+	}
+	if got[0].LocationOK || !got[1].LocationOK {
+		t.Errorf("LocationOK: %v %v", got[0].LocationOK, got[1].LocationOK)
 	}
 }
 
@@ -401,7 +405,7 @@ func TestParsePolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Policy{
-		ForcedIDs:    []string{idAgent, idNotes, "jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj", "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk", "llllllllllllllllllllllllllllllll"},
+		ForcedIDs:    []string{idAgent, "jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj", "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk", "llllllllllllllllllllllllllllllll", "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"},
 		CloudManaged: true,
 	}
 	if !reflect.DeepEqual(p, want) {
@@ -481,14 +485,16 @@ func TestResolveName(t *testing.T) {
 		e    Entry
 		want string
 	}{
-		{Entry{ID: idMsg, Name: "Plain", Path: idMsg + "/1_0"}, "Plain"},
-		{Entry{ID: idMsg, Name: "__MSG_appName__", Path: idMsg + "/1_0"}, "Exemplo"},
-		{Entry{ID: idMsg, Path: idMsg + "/1_0"}, "Exemplo"},
-		{Entry{ID: idMsg, Name: "__MSG_missing__", Path: idMsg + "/1_0"}, idMsg},
-		{Entry{ID: idMsg, Name: "__MSG_appName__"}, idMsg},                          // no path
-		{Entry{ID: idMsg, Name: "__MSG_appName__", Path: "nowhere/1"}, idMsg},       // no manifest, no locale
-		{Entry{ID: idClipper, Path: "/opt/unpacked"}, "Example Unpacked"},           // absolute: unpacked
-		{Entry{ID: idClipper, Name: "__MSG___", Path: "/opt/unpacked"}, "__MSG___"}, // empty key is not a placeholder
+		{Entry{ID: idMsg, Name: "Plain", Path: idMsg + "/1_0", Location: 1, LocationOK: true}, "Plain"},
+		{Entry{ID: idMsg, Name: "__MSG_appName__", Path: idMsg + "/1_0", Location: 1, LocationOK: true}, "Exemplo"},
+		{Entry{ID: idMsg, Path: idMsg + "/1_0", Location: 1, LocationOK: true}, "Exemplo"},
+		{Entry{ID: idMsg, Path: idMsg + "/1_0"}, "Exemplo"}, // unknown location: the relative path is still read
+		{Entry{ID: idMsg, Name: "__MSG_missing__", Path: idMsg + "/1_0", Location: 1, LocationOK: true}, idMsg},
+		{Entry{ID: idMsg, Name: "__MSG_appName__", Location: 1, LocationOK: true}, idMsg},                    // no path
+		{Entry{ID: idMsg, Name: "__MSG_appName__", Path: "nowhere/1", Location: 1, LocationOK: true}, idMsg}, // no manifest
+		{Entry{ID: idClipper, Path: "/opt/unpacked", Location: 4, LocationOK: true}, "Example Unpacked"},
+		{Entry{ID: idClipper, Path: "/opt/unpacked", Location: 8, LocationOK: true}, "Example Unpacked"},
+		{Entry{ID: idClipper, Name: "__MSG___", Path: "/opt/unpacked", Location: 4, LocationOK: true}, "__MSG___"}, // empty key
 	}
 	for _, c := range cases {
 		if got := ResolveName(c.e, extRoot, f.read); got != c.want {
@@ -510,6 +516,9 @@ func TestResolveNameStaysInsideTheExtensionDirectory(t *testing.T) {
 		{ID: idMsg, Name: "__MSG_appName__", Path: idMsg + "/1_0", DefaultLocale: "en/../../x"},
 	}
 	dir := extRoot + "/" + idMsg + "/1_0"
+	for i := range cases {
+		cases[i].Location, cases[i].LocationOK = 1, true
+	}
 	for _, e := range cases {
 		f := &fakeFS{files: map[string]any{
 			// The manifest names a hostile locale too, for the cases where it is read.
@@ -527,7 +536,74 @@ func TestResolveNameStaysInsideTheExtensionDirectory(t *testing.T) {
 			if strings.Contains(rel, "..") || !strings.HasPrefix(rel, idMsg+"/1_0/") {
 				t.Errorf("%+v read %s, outside the extension directory", e, p)
 			}
+			// A hostile locale is never joined into a path: the only file read is the
+			// manifest (a joined "../x" would clean to a path still inside dir).
+			if e.DefaultLocale != "" && p != dir+"/manifest.json" {
+				t.Errorf("%+v read %s: a hostile locale was followed", e, p)
+			}
 		}
+	}
+}
+
+// An absolute path is followed only for an unpacked extension, and a component's files
+// are never read.
+func TestResolveNameAbsolutePathOnlyWhenUnpacked(t *testing.T) {
+	for _, e := range []Entry{
+		{ID: idClipper, Path: "/Users/example/anydir", Location: 1, LocationOK: true},
+		{ID: idClipper, Path: "/Users/example/anydir", Location: 7, LocationOK: true},
+		{ID: idClipper, Path: "/Users/example/anydir"}, // location unknown
+		{ID: idComponent, Name: "__MSG_x__", Path: "/Applications/Example.app/resources/x", Location: 5, LocationOK: true},
+		{ID: idComponent, Name: "__MSG_x__", Path: "x", Location: 10, LocationOK: true},
+	} {
+		f := &fakeFS{files: map[string]any{}}
+		if got := ResolveName(e, extRoot, f.read); got != e.ID {
+			t.Errorf("%+v = %q, want the id", e, got)
+		}
+		if len(f.reads) != 0 {
+			t.Errorf("%+v read %q", e, f.reads)
+		}
+	}
+}
+
+func TestResolveNameExactKeyFirst(t *testing.T) {
+	dir := extRoot + "/" + idMsg + "/1_0"
+	f := &fakeFS{files: map[string]any{
+		dir + "/manifest.json":             []byte(`{"default_locale":"en"}`),
+		dir + "/_locales/en/messages.json": []byte(`{"APPNAME":{"message":"Upper"},"appname":{"message":"Lower"},"appName":{"message":"Exact"}}`),
+	}}
+	e := Entry{ID: idMsg, Name: "__MSG_appName__", Path: idMsg + "/1_0", Location: 1, LocationOK: true}
+	for range 20 {
+		if got := ResolveName(e, extRoot, f.read); got != "Exact" {
+			t.Fatalf("got %q, want Exact", got)
+		}
+	}
+	e.Name = "__MSG_AppName__"
+	for range 20 {
+		if got := ResolveName(e, extRoot, f.read); got != "Upper" { // sorted: APPNAME < appName < appname
+			t.Fatalf("got %q, want Upper", got)
+		}
+	}
+}
+
+func TestCollectUnknownLocation(t *testing.T) {
+	f := &fakeFS{files: map[string]any{
+		chromeDir + "/Local State":                []byte(`{}`),
+		chromeDir + "/Default/Secure Preferences": []byte(`{"extensions":{"settings":{"` + idClipper + `":{"location":"x","manifest":{"name":"Example Odd"}}}}}`),
+	}}
+	exts, _, _ := Collect(home, f.read)
+	if len(exts) != 1 || exts[0].Source != "location ?" {
+		t.Errorf("exts = %+v", exts)
+	}
+}
+
+func TestCollectPolicyReadWhenLocalStateUnreadable(t *testing.T) {
+	f := &fakeFS{files: map[string]any{
+		chromeDir + "/Local State":                             errors.New("permission denied"),
+		"/Library/Managed Preferences/com.google.Chrome.plist": fixture(t, "policy.plist"),
+	}}
+	_, errs, browsers := Collect(home, f.read)
+	if len(errs) != 1 || len(browsers) != 1 || !browsers[0].CloudManaged {
+		t.Errorf("errs=%+v browsers=%+v", errs, browsers)
 	}
 }
 
@@ -557,5 +633,31 @@ func TestCollectReadsOnlyListedSources(t *testing.T) {
 		if !ok || strings.Contains(p, "..") {
 			t.Errorf("read outside the listed sources: %s", p)
 		}
+	}
+}
+
+// The fixtures through the shared rows: which extensions the Management view shows.
+func TestFixturesThroughRows(t *testing.T) {
+	exts, errs, browsers := Collect(home, chromeFS(t).read)
+	m := model.Management{BrowserExtensions: exts, BrowserProfileErrs: errs, Browsers: browsers}
+	var got []string
+	for _, sec := range rows.Management(m) {
+		if sec.Title != rows.TitleBrowser {
+			continue
+		}
+		for _, r := range sec.Rows {
+			got = append(got, r.Marker+" "+strings.Join(r.Cells, " | "))
+		}
+	}
+	want := []string{
+		"● Cloud managed | Chrome",
+		"● Extension | Example Agent | 1 site · policy · Person 1",
+		"● Extension | Example Clipper | all sites · user · Person 1",
+		"● Extension | Example Translator | all sites · user · Person 1",
+		"● Extension | Example Reader | all sites · user · Person 2",
+		"? Extensions | unknown | (Chrome Profile 3: open: permission denied)",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("rows:\n got %q\nwant %q", got, want)
 	}
 }
