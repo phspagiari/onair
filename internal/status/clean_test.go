@@ -109,6 +109,16 @@ func TestTextCleansEachSource(t *testing.T) {
 		{"TLS issuer", func(s *model.Snapshot) {
 			s.Network.TLS = []model.TLSResult{{Host: "www.apple.com", IssuerCN: "\x1b]52;c;AAAA\x07evil"}}
 		}},
+		{"security extension bundle id", func(s *model.Snapshot) { s.Management.Extensions[0].BundleID = evil }},
+		{"other extension category", func(s *model.Snapshot) { s.Management.Extensions[2].Category = evil }},
+		{"moved extension bundle id", func(s *model.Snapshot) {
+			s.Management.Extensions[3].BundleID = evil
+			s.Network.Configurations[0].Providers = []string{evil}
+		}},
+		{"extensions error", func(s *model.Snapshot) { s.Management.ExtensionsErr = evil }},
+		{"browser extension name", func(s *model.Snapshot) { s.Management.BrowserExtensions[0].Name = evil }},
+		{"browser policy error", func(s *model.Snapshot) { s.Management.Browsers[0].Err = evil }},
+		{"browser profile error", func(s *model.Snapshot) { s.Management.BrowserProfileErrs[0].Err = evil }},
 		{"profile name", func(s *model.Snapshot) { s.Management.Profiles = []model.Profile{{Name: evil, Identifier: evil}} }},
 	}
 	for _, c := range cases {

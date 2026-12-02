@@ -28,6 +28,7 @@ NETWORK
   ? VPN                unknown       (1 unrecognised service line(s))
   ● Network ext        com.example.vpn.nwextension  activated enabled · VPN
   ○ Network ext        com.example.old.nwextension  terminated waiting to uninstall on reboot · app tunnel
+  ● Network ext        com.example.filter.data      activated enabled · content filter · endpoint security
   ● Content filter     Example Filter  2 apps
   ○ App tunnel         Example Tunnel  no per-app list, 1 excluded
   ? DNS proxy          Example DNS  (DNSProxy: format not recognised)
@@ -46,14 +47,16 @@ NETWORK
   ○ www.apple.com      public    Apple Inc.
   ? www.wikipedia.org  unknown   (dial tcp: i/o timeout)
 
-MANAGEMENT
-  ? MDM              unknown  (profiles exit 1)
-  ? Profiles         unknown  (system_profiler exit 1)
-  ? Managed domains  unknown  (open /Library/Managed Preferences: permission denied)
-  ● Security ext     com.example.edr.agent  endpoint_security  activated enabled
-  ○ Security ext     com.example.edr.agent  endpoint_security  terminated waiting to uninstall on reboot
-  ● Security ext     com.example.cam.ext    cmio  activated enabled
-  ● Cloud managed    Chrome
-  ● Extension        Example Clipper  all sites · user · Person 1
-  ● Extension        Example Agent    1 site · policy · Person 1
-  ? Extensions       unknown  (Chrome Profile 2: open Secure Preferences: permission denied)
+DEVICE
+  ? MDM               unknown  (profiles exit 1)
+  ? Profiles          unknown  (system_profiler exit 1)
+  ? Managed domains   unknown  (open /Library/Managed Preferences: permission denied)
+  ● Security ext      com.example.edr.agent  activated enabled
+  ○ Security ext      com.example.edr.agent  terminated waiting to uninstall on reboot
+  ● camera extension  com.example.cam.ext  activated enabled
+
+BROWSER
+  ● Cloud managed  Chrome
+  ● Extension      Example Clipper  all sites · user · 3 profiles
+  ● Extension      Example Agent    1 site · policy · 1 profile
+  ? Extensions     unknown  (Chrome Profile 2: open Secure Preferences: permission denied)

@@ -33,10 +33,13 @@ NETWORK
   ○ Firewall         off
     TLS check        not run (use --tls)
 
-MANAGEMENT
+DEVICE
   ● MDM              enrolled, user approved, not DEP  mdm.example.com
     Profiles         12  (11 not removable)
     Managed domains  13
-  ● Security ext     com.example.edr.agent  endpoint_security  activated enabled
-  ● Cloud managed    Chrome
-  ● Extension        Example Clipper  all sites · user · Person 1
+  ● Security ext     com.example.edr.agent  activated enabled
+  ○ System ext       none
+
+BROWSER
+  ● Cloud managed  Chrome
+  ● Extension      Example Clipper  all sites · user · 1 profile

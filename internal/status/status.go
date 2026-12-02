@@ -52,8 +52,11 @@ func Text(w io.Writer, s model.Snapshot, now time.Time) error {
 	b.WriteString("\nNETWORK\n")
 	writeNetwork(&b, s)
 
-	b.WriteString("\nMANAGEMENT\n")
-	writeManagement(&b, s)
+	b.WriteString("\nDEVICE\n")
+	writeDevice(&b, s)
+
+	b.WriteString("\nBROWSER\n")
+	writeBrowser(&b, s)
 
 	_, err := io.WriteString(w, cleanLines(b.String()))
 	return err
@@ -191,7 +194,7 @@ func writeListeners(b *strings.Builder, s model.Snapshot) {
 	}
 }
 
-// line is one row of the NETWORK or MANAGEMENT block. Rows of one group align their
+// line is one row of the NETWORK, DEVICE or BROWSER block. Rows of one group align their
 // middle columns with each other.
 type line struct {
 	marker string
@@ -203,7 +206,7 @@ type line struct {
 // belongs to this command, so it is added here and not in rows.
 func writeNetwork(b *strings.Builder, s model.Snapshot) {
 	var lines []line
-	for _, sec := range rows.Network(s.Network, s.TakenAt.Location()) {
+	for _, sec := range rows.Network(s.Network, s.TakenAt.Location(), s.Management) {
 		for i, r := range sec.Rows {
 			cells := slices.Clone(r.Cells)
 			group := cells[0]
@@ -221,11 +224,12 @@ func writeNetwork(b *strings.Builder, s model.Snapshot) {
 	writeBlock(b, lines)
 }
 
-// writeManagement prints the enrollment row, the profile and domain counts, and the
-// security extensions. The per-profile and per-domain rows are for the live view.
-func writeManagement(b *strings.Builder, s model.Snapshot) {
+// writeDevice prints the enrollment row, the profile and domain counts, and the system
+// extensions the Network view does not show. The per-profile and per-domain rows are for
+// the live view.
+func writeDevice(b *strings.Builder, s model.Snapshot) {
 	var rs []rows.Row
-	for _, sec := range rows.Management(s.Management) {
+	for _, sec := range rows.Device(s.Management, s.Network) {
 		switch sec.Title {
 		case rows.TitleProfiles:
 			rs = append(rs, rows.ProfilesSummary(s.Management)...)
@@ -235,6 +239,20 @@ func writeManagement(b *strings.Builder, s model.Snapshot) {
 			rs = append(rs, sec.Rows...)
 		}
 	}
+	writeRows(b, rs)
+}
+
+// writeBrowser prints every row of rows.Browser under one heading.
+func writeBrowser(b *strings.Builder, s model.Snapshot) {
+	var rs []rows.Row
+	for _, sec := range rows.Browser(s.Management) {
+		rs = append(rs, sec.Rows...)
+	}
+	writeRows(b, rs)
+}
+
+// writeRows prints rows as one block, each row aligned with the rows of its own label.
+func writeRows(b *strings.Builder, rs []rows.Row) {
 	lines := make([]line, len(rs))
 	for i, r := range rs {
 		lines[i] = line{r.Marker, r.Cells, r.Cells[0]}

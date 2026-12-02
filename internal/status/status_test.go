@@ -7,6 +7,7 @@ import (
 	"flag"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -127,10 +128,18 @@ func richManagement() model.Management {
 			ext("endpoint_security", "com.example.edr.agent", "4.22/120.55", "Example Shield", "activated enabled", true),
 			ext("endpoint_security", "com.example.edr.agent", "4.21/118.20", "Example Shield", "terminated waiting to uninstall on reboot", false),
 			ext("cmio", "com.example.cam.ext", "1.0/1", "Example Camera Extension", "activated enabled", true),
+			// An endpoint security client that is also the provider of "Example Filter":
+			// NETWORK shows it, DEVICE must not.
+			ext("endpoint_security", "com.example.filter.data", "2.0/20", "Example Filter Data", "activated enabled", true),
 		},
 		Browsers: []model.BrowserManagement{{Browser: "com.google.Chrome", CloudManaged: true}},
 		BrowserExtensions: []model.BrowserExtension{
 			{Browser: "com.google.Chrome", Profile: "Person 1", ProfileDir: "Default", ID: "aaaabbbbccccddddeeeeffffgggghhhh", Name: "Example Clipper",
+				Version: "1.2.3", Source: "user", Enabled: true, AllSites: true},
+			// The same extension in two more profiles: one BROWSER row, "3 profiles".
+			{Browser: "com.google.Chrome", Profile: "Person 2", ProfileDir: "Profile 1", ID: "aaaabbbbccccddddeeeeffffgggghhhh", Name: "Example Clipper",
+				Version: "1.2.3", Source: "user", Enabled: true, AllSites: true},
+			{Browser: "com.google.Chrome", Profile: "Work", ProfileDir: "Profile 3", ID: "aaaabbbbccccddddeeeeffffgggghhhh", Name: "Example Clipper",
 				Version: "1.2.3", Source: "user", Enabled: true, AllSites: true},
 			{Browser: "com.google.Chrome", Profile: "Person 1", ProfileDir: "Default", ID: "iiiijjjjkkkkllllmmmmnnnnoooopppp", Name: "Example Agent",
 				Version: "7.0", Source: "policy", PolicyListed: true, Enabled: true, Hosts: []string{"https://notes.example.com/*"}},
@@ -212,7 +221,7 @@ func TestTextGolden(t *testing.T) {
 	}
 }
 
-// The NETWORK and MANAGEMENT sections of the documented example, character for character.
+// The NETWORK, DEVICE and BROWSER sections of the documented example, character for character.
 const notlsExample = `NETWORK
   ○ System proxy     none
   ○ VPN              Corp VPN  Disconnected  (com.example.vpn)
@@ -225,13 +234,16 @@ const notlsExample = `NETWORK
   ○ Firewall         off
     TLS check        not run (use --tls)
 
-MANAGEMENT
+DEVICE
   ● MDM              enrolled, user approved, not DEP  mdm.example.com
     Profiles         12  (11 not removable)
     Managed domains  13
-  ● Security ext     com.example.edr.agent  endpoint_security  activated enabled
-  ● Cloud managed    Chrome
-  ● Extension        Example Clipper  all sites · user · Person 1
+  ● Security ext     com.example.edr.agent  activated enabled
+  ○ System ext       none
+
+BROWSER
+  ● Cloud managed  Chrome
+  ● Extension      Example Clipper  all sites · user · 1 profile
 `
 
 func TestTextMatchesTheDocumentedExample(t *testing.T) {
@@ -241,6 +253,54 @@ func TestTextMatchesTheDocumentedExample(t *testing.T) {
 	}
 	if !strings.Contains(got, "LISTENERS") || strings.Index(got, "LISTENERS") > strings.Index(got, "NETWORK") {
 		t.Errorf("NETWORK must come after LISTENERS:\n%s", got)
+	}
+}
+
+// NETWORK, DEVICE and BROWSER follow LISTENERS in that order, and MANAGEMENT is gone.
+func TestTextSectionHeadingsInOrder(t *testing.T) {
+	for name, s := range map[string]model.Snapshot{"rich": fixedSnapshot(), "calm": calmSnapshot()} {
+		t.Run(name, func(t *testing.T) {
+			got := text(t, s)
+			if strings.Contains(got, "MANAGEMENT") {
+				t.Errorf("MANAGEMENT no longer prints:\n%s", got)
+			}
+			at := -1
+			for _, h := range []string{"\nLISTENERS", "\nNETWORK\n", "\nDEVICE\n", "\nBROWSER\n"} {
+				i := strings.Index(got, h)
+				if i <= at {
+					t.Fatalf("heading %q is missing or out of order (at %d, previous at %d):\n%s", strings.TrimSpace(h), i, at, got)
+				}
+				at = i
+			}
+		})
+	}
+}
+
+// An endpoint security extension that provides a Network Extension configuration is one
+// row in NETWORK and none in DEVICE; a cmio extension is a camera extension; an
+// extension in several profiles is one BROWSER row.
+func TestTextPlacesExtensionsByView(t *testing.T) {
+	got := text(t, fixedSnapshot())
+	section := func(h, next string) string {
+		_, rest, _ := strings.Cut(got, "\n"+h+"\n")
+		out, _, _ := strings.Cut(rest, "\n"+next)
+		return out
+	}
+	network, device, browser := section("NETWORK", "DEVICE"), section("DEVICE", "BROWSER"), section("BROWSER", "\x00")
+	if !strings.Contains(network, "com.example.filter.data") || strings.Contains(device, "com.example.filter.data") {
+		t.Errorf("the moved extension belongs in NETWORK only\n--- network ---\n%s\n--- device ---\n%s", network, device)
+	}
+	if n := strings.Count(network, "Network ext        com.example.filter.data"); n != 1 {
+		t.Errorf("the moved extension has %d rows in NETWORK, want 1:\n%s", n, network)
+	}
+	if !strings.Contains(device, "camera extension  com.example.cam.ext") {
+		t.Errorf("the cmio extension is not labelled as a camera extension:\n%s", device)
+	}
+	if !strings.Contains(device, "Security ext") || !strings.Contains(device, "com.example.edr.agent") {
+		t.Errorf("positive control: the extension with no network role belongs in DEVICE:\n%s", device)
+	}
+	if n := strings.Count(browser, "Example Clipper"); n != 1 || !strings.Contains(browser, "all sites · user · 3 profiles") {
+		t.Errorf("want one Example Clipper row with 3 profiles, got %d:\n%s", n, browser)
 	}
 }
 
@@ -415,12 +475,12 @@ func TestTextSections(t *testing.T) {
 		{
 			name:   "not enrolled",
 			mutate: func(s *model.Snapshot) { s.Management.Enrollment = model.Enrollment{Known: true} },
-			want:   []string{"  ○ MDM              not enrolled\n"},
+			want:   []string{"  ○ MDM               not enrolled\n"},
 		},
 		{
 			name:   "unknown enrollment",
 			mutate: func(s *model.Snapshot) {},
-			want:   []string{"  ? MDM              unknown  (profiles exit 1)\n"},
+			want:   []string{"  ? MDM               unknown  (profiles exit 1)\n"},
 		},
 		{
 			name: "unknown proxy and firewall",
@@ -456,7 +516,7 @@ func TestTextSections(t *testing.T) {
 				"○ VPN              none\n", "○ Network ext      none\n", "○ Managed payload  none\n", "○ Extra CA         none\n",
 				"○ DNS              none\n", "○ Default route    none\n", "○ Tunnels          none\n",
 				"○ Profiles         none\n", "○ Managed domains  none\n", "○ Security ext     none\n",
-				"○ Extension        none\n",
+				"○ System ext       none\n", "○ Cloud managed  none\n", "○ Extension      none\n",
 			},
 		},
 		{
@@ -467,10 +527,10 @@ func TestTextSections(t *testing.T) {
 				s.Management.BrowserProfileErrs = []model.BrowserProfileErr{{Browser: "com.google.Chrome", ProfileDir: "Profile 2", Err: "unreadable"}}
 			},
 			want: []string{
-				"? Browser policy   unknown  (Brave: plist: unreadable)\n",
-				"? Extensions       unknown  (Chrome Profile 2: unreadable)\n",
+				"? Browser policy  unknown  (Brave: plist: unreadable)\n",
+				"? Extensions      unknown  (Chrome Profile 2: unreadable)\n",
 			},
-			absent: []string{"Extension        none"},
+			absent: []string{"Extension      none"},
 		},
 		{
 			name: "management lists are counts, not rows",
@@ -479,7 +539,7 @@ func TestTextSections(t *testing.T) {
 				s.Management.Profiles = []model.Profile{{Name: "a", PayloadTypes: []string{"x"}}, {Name: "b", RemovalDisallowed: true}}
 				s.Management.ManagedDomains = []string{"com.example.one", "com.example.two", "com.example.three"}
 			},
-			want:   []string{"  Profiles         2  (1 not removable)\n", "  Managed domains  3\n"},
+			want:   []string{"  Profiles          2  (1 not removable)\n", "  Managed domains   3\n"},
 			absent: []string{"com.example.one"},
 		},
 		{
@@ -574,7 +634,7 @@ func TestNEConfigSecretsNeverReachOutput(t *testing.T) {
 			t.Fatal(err)
 		}
 		var rs strings.Builder
-		for _, sec := range append(rows.Network(n, nil), rows.Management(m)...) {
+		for _, sec := range append(rows.Network(n, nil, m), append(rows.Device(m, n), rows.Browser(m)...)...) {
 			for _, r := range sec.Rows {
 				rs.WriteString(strings.Join(r.Cells, "|") + "|" + strings.Join(r.Detail, "|") + "|" + r.Hint + "\n")
 			}
@@ -600,6 +660,56 @@ func TestNEConfigSecretsNeverReachOutput(t *testing.T) {
 		}
 		if n := strings.Count(out, archivetest.Canary); n != strings.Count(out, archivetest.Canary+"-name") {
 			t.Errorf("%s: a canary other than the name's appeared", where)
+		}
+	}
+}
+
+// ---- JSON key sets (AC5)
+
+func sortedKeys(m map[string]any) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+// --json keeps the shape it had at main c061736: the key lists below are copied from the
+// json tags of model.Snapshot, model.Management and model.Network at that commit and
+// must not be derived from the current model. A display-only change leaves them alone.
+func TestJSONKeySetsAreUnchanged(t *testing.T) {
+	// hostileSnapshot has every string set (so every omitempty error field is present),
+	// every pointer allocated and every slice non-empty.
+	var buf bytes.Buffer
+	if err := JSON(&buf, hostileSnapshot()); err != nil {
+		t.Fatal(err)
+	}
+	var top map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &top); err != nil {
+		t.Fatal(err)
+	}
+	sub := func(k string) map[string]any {
+		m, ok := top[k].(map[string]any)
+		if !ok {
+			t.Fatalf("%q is not an object: %T", k, top[k])
+		}
+		return m
+	}
+	cases := []struct {
+		what string
+		got  map[string]any
+		want []string
+	}{
+		{"top level", top, []string{"taken_at", "host", "sensors", "services", "listeners", "listeners_complete", "listeners_error", "network", "management"}},
+		{"management", sub("management"), []string{"enrollment", "profiles", "profiles_error", "managed_domains", "managed_domains_error", "extensions", "extensions_error", "browser_extensions", "browser_profile_errors", "browsers"}},
+		{"network", sub("network"), []string{"proxy", "vpns", "vpns_error", "extensions", "extensions_error", "managed_payloads", "managed_payloads_error", "cas", "cas_error", "dns", "dns_error", "routes", "routes_error", "tunnels", "tunnels_error", "firewall", "firewall_detail", "firewall_error", "tls", "tls_checked_at", "configurations", "configurations_error"}},
+	}
+	for _, c := range cases {
+		want := slices.Clone(c.want)
+		slices.Sort(want)
+		if got := sortedKeys(c.got); !slices.Equal(got, want) {
+			t.Errorf("%s keys changed\n got: %v\nwant: %v", c.what, got, want)
 		}
 	}
 }
