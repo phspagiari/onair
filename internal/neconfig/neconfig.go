@@ -55,7 +55,7 @@ func Parse(data []byte) ([]model.NEConfig, error) {
 	var root map[string]any
 	if _, err := plist.Unmarshal(data, &root); err != nil {
 		// The decoder's message can quote bytes of the file, and the file holds secrets.
-		return nil, errors.New(Path + ": not a property list")
+		return nil, errors.New(Path + ": not a property list with a dictionary at its root")
 	}
 	if s, _ := root["$archiver"].(string); s != "NSKeyedArchiver" {
 		return nil, errors.New(Path + ": not a keyed archive ($archiver is not NSKeyedArchiver)")
@@ -77,6 +77,7 @@ func Parse(data []byte) ([]model.NEConfig, error) {
 	slices.Sort(keys)
 
 	out := []model.NEConfig{}
+	seen := map[uint64]bool{} // two $top keys naming one configuration report it once
 	for _, key := range keys {
 		cfg, ok, err := a.resolve(top[key], nil)
 		if err != nil {
@@ -91,6 +92,13 @@ func Parse(data []byte) ([]model.NEConfig, error) {
 		}
 		if class != "NEConfiguration" {
 			continue
+		}
+		if len(cfg.path) > 0 {
+			at := cfg.path[len(cfg.path)-1]
+			if seen[at] {
+				continue
+			}
+			seen[at] = true
 		}
 		got, err := a.configuration(cfg, key)
 		if err != nil {
@@ -239,39 +247,40 @@ func (n node) boolean(key string) (*bool, error) {
 	return &b, nil
 }
 
-// array resolves key as an NSArray and returns its elements, unresolved. listed is
-// false when the key is absent or null.
-func (n node) array(key string) (elems []any, listed bool, err error) {
+// array resolves key as an NSArray and returns it with its elements, unresolved; the
+// elements are resolved under the array's own path, so an array holding itself is a
+// cycle. listed is false when the key is absent or null.
+func (n node) array(key string) (arr node, elems []any, listed bool, err error) {
 	o, ok, err := n.field(key)
 	if err != nil || !ok {
-		return nil, false, err
+		return node{}, nil, false, err
 	}
 	if o.dict() == nil {
-		return nil, false, fieldErr(key, "not an array")
+		return node{}, nil, false, fieldErr(key, "not an array")
 	}
 	class, err := o.class()
 	if err != nil {
-		return nil, false, err
+		return node{}, nil, false, err
 	}
 	if class != "NSArray" && class != "NSMutableArray" {
-		return nil, false, fieldErr(key, "not an array")
+		return node{}, nil, false, fieldErr(key, "not an array")
 	}
 	objs, isArr := o.dict()["NS.objects"].([]any)
 	if !isArr {
-		return nil, false, fieldErr(key, "array format not recognised")
+		return node{}, nil, false, fieldErr(key, "array format not recognised")
 	}
-	return objs, true, nil
+	return o, objs, true, nil
 }
 
 // strings resolves key as an array of strings.
 func (n node) strings(key string) ([]string, error) {
-	elems, _, err := n.array(key)
+	arr, elems, _, err := n.array(key)
 	if err != nil {
 		return nil, err
 	}
 	var out []string
 	for _, e := range elems {
-		v, ok, err := n.a.resolve(e, n.path)
+		v, ok, err := n.a.resolve(e, arr.path)
 		if err != nil {
 			return nil, err
 		}
@@ -288,12 +297,12 @@ func (n node) strings(key string) ([]string, error) {
 // string. The element class is not verified on any machine, so anything else is
 // counted as unrecognised rather than guessed at.
 func (n node) apps(key string) (ids []string, listed bool, unrecognised int, err error) {
-	elems, listed, err := n.array(key)
+	arr, elems, listed, err := n.array(key)
 	if err != nil || !listed {
 		return nil, listed, 0, err
 	}
 	for _, e := range elems {
-		el, ok, err := n.a.resolve(e, n.path)
+		el, ok, err := n.a.resolve(e, arr.path)
 		if err != nil {
 			return nil, false, 0, err
 		}
@@ -411,7 +420,6 @@ func (a *archive) configuration(cfg node, topKey string) ([]model.NEConfig, erro
 		}
 		c := base
 		c.Kind = p.kind
-		c.PerAppComplete = true
 		e := errs{list: slices.Clone(common.list)}
 		if v.dict() == nil {
 			e.add(fieldErr(p.key, "not an object"))
@@ -445,6 +453,7 @@ func contentFilter(n node, c *model.NEConfig, e *errs) {
 	if !checkClass(n, "ContentFilter", "NEContentFilter", e) {
 		return
 	}
+	c.PerAppComplete = true // until a list proves otherwise
 	var err error
 	c.Enabled, err = n.boolean("Enabled")
 	e.add(err)
@@ -472,6 +481,7 @@ func appTunnel(n node, c *model.NEConfig, e *errs) {
 	if !checkClass(n, "AppVPN", "NEVPNApp", e) {
 		return
 	}
+	c.PerAppComplete = true // until a list proves otherwise
 	var err error
 	c.Enabled, err = n.boolean("Enabled")
 	e.add(err)
@@ -488,6 +498,7 @@ func vpn(n node, c *model.NEConfig, e *errs) {
 	if !checkClass(n, "VPN", "NEVPN", e) {
 		return
 	}
+	c.PerAppComplete = true // until a list proves otherwise
 	var err error
 	c.Enabled, err = n.boolean("Enabled")
 	e.add(err)
@@ -564,7 +575,8 @@ func exceptionApps(n node, c *model.NEConfig, e *errs) {
 }
 
 // markComplete lowers PerAppComplete when a list held an element it could not read.
-// configuration starts every payload complete; nothing raises it again.
+// PerAppComplete starts false; a payload whose lists are read sets it true first, so a
+// payload that was not read (a DNS proxy, an unknown class) never claims completeness.
 func markComplete(c *model.NEConfig, unrecognised int) {
 	if unrecognised > 0 {
 		c.PerAppComplete = false

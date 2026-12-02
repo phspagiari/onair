@@ -469,3 +469,79 @@ func TestCollectReadErrorsAreErrors(t *testing.T) {
 		})
 	}
 }
+
+// ---- review findings
+
+func TestParsePerAppCompleteOnlyWhereAListWasRead(t *testing.T) {
+	b := archivetest.New()
+	b.Config(uuidA, map[string]any{"Name": "Example DNS", "DNSProxy": b.Obj("NEDNSProxy", map[string]any{"Enabled": true})})
+	b.Config(uuidB, map[string]any{"Name": "Example Filter", "ContentFilter": b.Obj("NERenamedFilter", map[string]any{"Enabled": true})})
+	for _, c := range parse(t, b) {
+		if c.PerAppComplete {
+			t.Errorf("%s (%s): per_app_complete is true though no list was read", c.Name, c.Kind)
+		}
+	}
+}
+
+func TestParseArrayHoldingItselfIsACycle(t *testing.T) {
+	for _, key := range []string{"Rules", "ExcludedDomains"} {
+		t.Run(key, func(t *testing.T) {
+			b := archivetest.New()
+			arr := b.Array()
+			b.Objects[arr].(map[string]any)["NS.objects"] = []any{arr}
+			b.Config(uuidA, map[string]any{"Name": "Example Tunnel", "AppVPN": b.Obj("NEVPNApp", map[string]any{"Enabled": true, key: arr})})
+			if got, err := neconfig.Parse(b.Bytes()); err == nil || !strings.Contains(err.Error(), "cycle") {
+				t.Errorf("got %+v err %v, want a cycle error", got, err)
+			}
+		})
+	}
+}
+
+func TestParseTwoTopKeysForOneConfigurationReportItOnce(t *testing.T) {
+	b := archivetest.New()
+	contentFilter(b)
+	b.Top[uuidB] = b.Top[uuidA]
+	one(t, parse(t, b))
+}
+
+func TestParseInlineTopDictionaryDoesNotPanic(t *testing.T) {
+	b := archivetest.New()
+	b.Top[uuidA] = map[string]any{"$class": b.Class("NEConfiguration"), "Name": b.Str("Example Filter"),
+		"ContentFilter": b.Obj("NEContentFilter", map[string]any{"Enabled": true})}
+	if c := one(t, parse(t, b)); c.Name != "Example Filter" {
+		t.Errorf("%+v", c)
+	}
+}
+
+// A secret in an allowlisted key of the wrong type becomes an error naming the key,
+// never the value.
+func TestParseWrongTypedSecretsStayOutOfErrors(t *testing.T) {
+	b := archivetest.New()
+	keychain := b.Obj("NEKeychainItem", map[string]any{"Password": canary + "-password"})
+	secretDict := b.Obj("NSDictionary", map[string]any{"NS.keys": []any{b.Str("k")}, "NS.objects": []any{b.Str(canary + "-dict")}})
+	proto := b.Obj("NETunnelProviderProtocol", map[string]any{"NEProviderBundleIdentifier": keychain, "IncludeAllNetworks": canary + "-bool"})
+	b.Config(uuidA, map[string]any{"Name": keychain, "Application": secretDict, "AppVPN": b.Obj("NEVPNApp", map[string]any{
+		"Enabled": canary + "-enabled", "Rules": secretDict, "ExceptionApps": keychain, "ExcludedDomains": b.Array(keychain), "Protocol": proto,
+	})})
+	b.Config(uuidB, map[string]any{"Name": "Example DNS", "DNSProxy": keychain, "ProfileInfo": keychain})
+	b.Config(uuidC, map[string]any{"Name": "Example Filter", "ContentFilter": b.Obj("NEContentFilter", map[string]any{
+		"Enabled": true, "PerApp": b.Array(keychain), "Provider": keychain,
+	})})
+	got := parse(t, b)
+	if len(got) != 3 {
+		t.Fatalf("%+v", got)
+	}
+	out, _ := json.Marshal(got)
+	if strings.Contains(string(out), canary) {
+		t.Errorf("a secret reached the output:\n%s", out)
+	}
+	errs := 0
+	for _, c := range got {
+		if c.Err != "" {
+			errs++
+		}
+	}
+	if errs < 2 {
+		t.Errorf("the wrong-typed fields must be errors: %+v", got)
+	}
+}

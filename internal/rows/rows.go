@@ -404,6 +404,11 @@ func configurationRow(label string, c model.NEConfig) Row {
 // scopeText says which apps a configuration lists. No list is "no per-app list", never
 // "all apps": a provider can choose its flows at run time.
 func scopeText(c model.NEConfig) string {
+	if c.Kind == model.NEKindDNSProxy {
+		// The DNS proxy payload is unverified: only Enabled is read, so nothing is
+		// known about which apps it covers.
+		return "per-app list not read"
+	}
 	apps := strconv.Itoa(len(c.PerApp)) + " apps"
 	if len(c.PerApp) == 1 {
 		apps = "1 app"

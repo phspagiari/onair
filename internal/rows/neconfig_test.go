@@ -49,7 +49,7 @@ func TestNEConfigLabels(t *testing.T) {
 	eq(t, "config rows", flat(configRows(t, n)), []string{
 		"●|Content filter|Example Filter|0 apps",
 		"●|App tunnel|Example Tunnel|0 apps",
-		"●|DNS proxy|Example DNS|0 apps",
+		"●|DNS proxy|Example DNS|per-app list not read",
 	})
 	if labelContentFilter != "Content filter" || labelAppTunnel != "App tunnel" || labelDNSProxy != "DNS proxy" {
 		t.Errorf("labels = %q %q %q", labelContentFilter, labelAppTunnel, labelDNSProxy)
@@ -457,4 +457,23 @@ func TestRoleEndpointSecurityWithoutTeamOrVersion(t *testing.T) {
 	if want := []string{esPhrase}; !reflect.DeepEqual(got, want) {
 		t.Errorf("detail = %q, want %q", got, want)
 	}
+}
+
+func TestNEConfigDNSProxyScopeIsNotRead(t *testing.T) {
+	on := true
+	n := model.Network{Proxy: model.Proxy{Known: true}, Firewall: model.Off, Configurations: []model.NEConfig{
+		{Name: "Example DNS", Kind: model.NEKindDNSProxy, Enabled: &on},
+	}}
+	for _, sec := range Network(n, nil) {
+		for _, r := range sec.Rows {
+			if r.Cells[0] != labelDNSProxy {
+				continue
+			}
+			if r.Cells[2] != "per-app list not read" {
+				t.Errorf("DNS proxy scope = %q, want per-app list not read", r.Cells[2])
+			}
+			return
+		}
+	}
+	t.Error("no DNS proxy row")
 }

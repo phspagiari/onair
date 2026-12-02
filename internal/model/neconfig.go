@@ -11,7 +11,7 @@ const (
 
 // NEConfig is one payload of one Network Extension configuration: what macOS has been
 // told a content filter, app tunnel, DNS proxy or VPN provider may do. It holds only
-// the allowlisted fields; the credentials stored beside them are never read.
+// the allowlisted fields; the credentials stored beside them never leave the parser.
 type NEConfig struct {
 	Identifier         string   `json:"identifier"` // UUID string
 	Name               string   `json:"name"`
