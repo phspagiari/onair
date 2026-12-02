@@ -36,10 +36,10 @@ flowchart LR
     rows["internal/rows<br/>Network · Device · Browser · APP rows"]
     collect --> rows
     status["internal/status<br/>text · JSON"]
-    tui["internal/tui<br/>Live · Network · Device · Browser"]
+    tui["internal/tui<br/>Live · Network · Device · Browser · Apps"]
     rows --> status & tui
     collect --> status
-    sensors & procs & browser & others --> tui
+    sensors & procs & browser & others & agents --> tui
 ```
 
 | Package | Owns |
@@ -62,7 +62,7 @@ flowchart LR
 | `internal/collect` | Runs every collector once and assembles a `model.Snapshot` |
 | `internal/rows` | The Network, Device, Browser and APP rows, with all of their wording |
 | `internal/status` | `onair status` as text or JSON, with the APP section when `--app` is given |
-| `internal/tui` | The live view: a Bubble Tea model over the same collectors |
+| `internal/tui` | The live view (Live, Network, Device, Browser and Apps): a Bubble Tea model over the same collectors |
 | `internal/model` | Shared types; no logic beyond kind labels |
 | `internal/format` | Durations and the "to drop" strings |
 
@@ -283,12 +283,13 @@ its `hosts`.
 
 ## The row model
 
-The Network, Device and Browser sections are built once, in `internal/rows`, as
+The Network, Device, Browser and APP sections are built once, in `internal/rows`, as
 titled sections of rows. A row has a marker (`●` on, `○` off, `?` unknown, or
 none), one to three cells, up to three detail lines for the Selected strip,
 and an optional hint. `onair status` prints those rows as text; the live view
-lays out the same rows in columns. Wording changes in one place and both
-outputs follow. A source that could not be read becomes a `?` row with its
+lays out the same rows in columns; the Apps view's detail is the APP section
+that `status --app` prints. Wording changes in one place and every output
+follows. A source that could not be read becomes a `?` row with its
 error; a list is `none` only when it was read and is empty.
 
 A system extension that has a network role is shown in the Network view and
@@ -316,8 +317,9 @@ will not verify those signatures. When the keychain could only be read in part,
 a result with no match is `unknown`, since "no match" proves nothing against an
 incomplete list.
 
-`collect.RunTLSCheck` is the single entry point: the `t` key and
-`status --tls` both go through it.
+`collect.RunTLSCheckHosts` is the single entry point (`RunTLSCheck` is it with
+the four fixed hosts): the `t` key in the Network view and in the Apps view's
+detail, and `status --tls`, all go through it.
 
 The hosts are the four fixed ones unless the caller gives others, and a caller
 gives them through `network.TLSHostList` (the hosts from `--tls-host`: between

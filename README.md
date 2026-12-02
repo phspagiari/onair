@@ -150,20 +150,23 @@ afterwards: twelve hours of log take seconds to read.
 `--tls-host <host>`, repeatable, which runs the TLS check against the hosts you name instead of
 the four fixed ones.
 
-| Key | Live view | Network, Device and Browser views |
-|---|---|---|
-| `1` `2` `3` `4` | Switch view | Switch view |
-| `tab` / `shift+tab` | Move between panels | — |
-| `↑` `↓` (or `k` `j`) | Move the selection | Move the selection |
-| `h` | Toggle current holders and history in the Sensors panel | — |
-| `c` | Copy the "to drop" command or setting | Copy the hint |
-| `t` | — | Run the TLS check (Network view only) |
-| `r` | Refresh every panel now | Reload the network, device and browser sources now |
-| `q` / `ctrl+c` | Quit | Quit |
+| Key | Live view | Network, Device and Browser views | Apps view |
+|---|---|---|---|
+| `1` `2` `3` `4` `5` | Switch view | Switch view | Switch view (not while filtering) |
+| `tab` / `shift+tab` | Move between panels | — | — |
+| `↑` `↓` (or `k` `j`) | Move the selection | Move the selection | Move the selection |
+| `h` | Toggle current holders and history in the Sensors panel | — | — |
+| `/` | — | — | Filter the list by name or bundle id; `enter` keeps it, `esc` clears it |
+| `enter` | — | — | Open the app's detail |
+| `esc` | — | — | Back from the detail to the list |
+| `c` | Copy the "to drop" command or setting | Copy the hint | Copy the hint (detail) |
+| `t` | — | Run the TLS check (Network view only) | Run the TLS check against the app's hosts (detail) |
+| `r` | Refresh every panel now | Reload the network, device and browser sources now | Reload the list, or the open detail |
+| `q` / `ctrl+c` | Quit | Quit | Quit (not while filtering) |
 
 ## The views
 
-The live view has four: Live, Network, Device and Browser. `1` to `4` switch between them.
+The live view has five: Live, Network, Device, Browser and Apps. `1` to `5` switch between them.
 
 ### Live (`1`)
 
@@ -262,6 +265,54 @@ EXTENSIONS
 
 In the Network, Device and Browser views the Selected strip shows the row's detail and, where there
 is one, a `hint:` line saying where the setting lives. `c` copies the hint.
+
+### Apps (`5`)
+
+Which running application's traffic a traffic agent can see, one app at a time. The top half lists
+the running applications, one row per `.app` bundle (helpers and `PlugIns/*.appex` belong to their
+app), from the same process list `onair status --app` resolves against, sorted by name. A row is a
+marker, the name, the bundle id and a short verdict. The marker is `●` when the flow log of any
+detected traffic agent has flows for that app. The list never shows the flows, hosts or ports of
+any app: only the marker and the verdict.
+
+```text
+╭ Apps ──────────────────────────────────────────────────────────────────────────────────╮
+│ › ● Example Chat   com.example.chat   partly steered                                   │
+│   ● Example Mail   com.example.mail                                                    │
+│     Example Notes  com.example.notes                                                   │
+╰────────────────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ──────────────────────────────────────────────────────────────────────────────╮
+│ Example Chat · com.example.chat                                                        │
+│ /Applications/Example Chat.app                                                         │
+│ APP                                                                                    │
+│   ● App  Example Chat  com.example.chat  pids 100, 101                                 │
+│ CONFIGURATIONS                                                                         │
+│   ○ App tunnel  Example Proxy  not listed                                              │
+│ TRAFFIC AGENTS                                                                         │
+│   ● Traffic agent  Example Agent  partly steered                                       │
+│     Note           port 5222 is outside the agent's web scope                          │
+│ enter: sockets, flows and TLS check of this app                                        │
+╰────────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+The verdict is computed lazily: only for the selected app (about a second after the selection rests
+on it, or at once on `enter`), and kept for the apps already looked at. Apps not yet looked at show
+none. It is the verdict every agent agrees on (`steered`, `bypassed`, `partly steered`,
+`not steered (outside web scope)` or `unknown`), `no traffic agent`, or each agent's verdict when
+they differ. The **Selected** box below the list shows the app's bundle path and, once its verdict
+is computed, the APP section without its sockets, flows and TLS check: the app and its pids, the
+configurations that relate to it, and each agent's verdict with its notes.
+
+`/` starts a filter: type to narrow the list by name or bundle id, without regard to case. `enter`
+keeps the filter and `esc` clears it. While you type, every key is text, so `q` and `1` to `5` do
+not quit or switch view.
+
+`enter` opens the app's detail: exactly the APP section that `onair status --app` prints, with the
+same rows, built once in `internal/rows` (see [One app](#one-app)). `esc` goes back to the list. `t`
+in the detail runs the [TLS check](#the-tls-check) against the app's five busiest hosts from the
+agents' logs, through the same code as `status --tls`, instead of the four fixed hosts; an app with
+no logged hosts connects nowhere, and the detail says so. The detail refreshes on the posture cadence, every 60 seconds
+while it is open and on `r`, and a slow refresh never blocks a key.
 
 ## The TLS check
 

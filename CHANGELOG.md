@@ -9,6 +9,13 @@ the binary reports is stamped from the tag at build time.
 
 ### Added
 
+- **Apps view (`5`).** Lists the running applications, one row per `.app` bundle, with a marker,
+  the name, the bundle id and a short verdict; `/` filters by name or bundle id and `enter` opens the
+  app's detail, which is the APP section of `onair status --app`, built once in `internal/rows`. The
+  list never shows flows, hosts or ports, only a `●` when a traffic agent's flow log has flows for the
+  app, and the verdict is computed only for the selected app, kept for the ones already looked at.
+  `t` in the detail runs the TLS check against the app's five busiest hosts, through the same code as
+  `status --tls`; it is still the only network connection onair makes and never runs on its own.
 - **`onair status --app <name|bundle id>`.** Adds an APP section (an `app` object with `--json`)
   that says what can see one running application's traffic. The app is matched, ignoring case, by
   bundle id, `.app` name or process name; every process inside the same outermost `.app` bundle,
@@ -35,6 +42,9 @@ the binary reports is stamped from the tag at build time.
 
 ### Changed
 
+- **The live view reads traffic agents through the bounded readers.** The Network view's
+  `Traffic agent` rows now read the agents' policy files and flow-log tails through the same
+  bounded readers as `onair status`; before, they said `flow log: no tail reader configured`.
 - The Management view is split into Device (`3`) and Browser (`4`). A system
   extension with a network role shows only in Network. A browser extension
   shows once per browser, with a profile count. `status` prints NETWORK,
