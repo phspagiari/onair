@@ -208,6 +208,15 @@ func EmptySlices(s *model.Snapshot) {
 	}
 	m.ManagedDomains = orEmpty(m.ManagedDomains)
 	m.Extensions = orEmpty(m.Extensions)
+	m.BrowserExtensions = orEmpty(m.BrowserExtensions)
+	for i := range m.BrowserExtensions {
+		m.BrowserExtensions[i].Hosts = orEmpty(m.BrowserExtensions[i].Hosts)
+	}
+	m.BrowserProfileErrs = orEmpty(m.BrowserProfileErrs)
+	m.Browsers = orEmpty(m.Browsers)
+	for i := range m.Browsers {
+		m.Browsers[i].ForcedIDs = orEmpty(m.Browsers[i].ForcedIDs)
+	}
 }
 
 func orEmpty[T any](s []T) []T {

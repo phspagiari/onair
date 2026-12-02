@@ -154,6 +154,10 @@ type Management struct {
 	ManagedDomainsErr string            `json:"managed_domains_error,omitempty"`
 	Extensions        []SystemExtension `json:"extensions"` // every category except network_extension
 	ExtensionsErr     string            `json:"extensions_error,omitempty"`
+
+	BrowserExtensions  []BrowserExtension  `json:"browser_extensions"`
+	BrowserProfileErrs []BrowserProfileErr `json:"browser_profile_errors"`
+	Browsers           []BrowserManagement `json:"browsers"`
 }
 
 type Proxy struct {
