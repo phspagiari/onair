@@ -40,3 +40,27 @@ func TestAgentRowsNeverShowFlows(t *testing.T) {
 		}
 	}
 }
+
+func TestAppVerdict(t *testing.T) {
+	v := func(agent, verdict string) model.AppAgentVerdict {
+		return model.AppAgentVerdict{Agent: agent, Verdict: verdict}
+	}
+	for _, c := range []struct {
+		name string
+		e    model.AppExposure
+		want string
+	}{
+		{"no agent", model.AppExposure{}, "no traffic agent"},
+		{"detection failed", model.AppExposure{AgentsErr: "system extensions: exit 1"}, model.VerdictUnknown},
+		{"one", model.AppExposure{Agents: []model.AppAgentVerdict{v("Example Agent", model.VerdictSteered)}}, model.VerdictSteered},
+		{"all agree", model.AppExposure{Agents: []model.AppAgentVerdict{v("A", model.VerdictBypassed), v("B", model.VerdictBypassed)}}, model.VerdictBypassed},
+		{"differ", model.AppExposure{Agents: []model.AppAgentVerdict{v("A", model.VerdictSteered), v("B", model.VerdictUnknown)}},
+			"A steered · B unknown"},
+		{"hostile name", model.AppExposure{Agents: []model.AppAgentVerdict{v("A\x1b[31m", model.VerdictSteered), v("B", model.VerdictUnknown)}},
+			"A [31m steered · B unknown"},
+	} {
+		if got := AppVerdict(c.e); got != c.want {
+			t.Errorf("%s: AppVerdict = %q, want %q", c.name, got, c.want)
+		}
+	}
+}

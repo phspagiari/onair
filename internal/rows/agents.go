@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/phspagiari/onair/internal/format"
 	"github.com/phspagiari/onair/internal/model"
 )
 
@@ -241,4 +242,28 @@ func flowRow(f model.AppFlowSummary, loc *time.Location) Row {
 		Cells:  cellsOf("Flow", dest, joinNonEmpty("  ", f.Decision+" ×"+strconv.Itoa(f.Count), when)),
 		Detail: detail(labelled("host", f.Host), labelled("decision", f.Decision), when),
 	}
+}
+
+// AppVerdict is the short verdict of one application across every traffic agent, for a
+// one-line summary: "no traffic agent", "unknown" when agents could not be detected, the
+// verdict every agent agrees on, or "<agent> <verdict>" for each, joined by " · ".
+func AppVerdict(e model.AppExposure) string {
+	if len(e.Agents) == 0 {
+		if e.AgentsErr != "" {
+			return model.VerdictUnknown
+		}
+		return "no traffic agent"
+	}
+	same := true
+	for _, v := range e.Agents[1:] {
+		same = same && v.Verdict == e.Agents[0].Verdict
+	}
+	if same {
+		return format.Clean(e.Agents[0].Verdict)
+	}
+	parts := make([]string, len(e.Agents))
+	for i, v := range e.Agents {
+		parts[i] = v.Agent + " " + v.Verdict
+	}
+	return format.Clean(strings.Join(parts, " · "))
 }
