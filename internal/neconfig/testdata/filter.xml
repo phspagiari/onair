@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Synthetic: one content filter from Example Corp, written by hand. -->
+<plist version="1.0">
+<dict>
+	<key>$archiver</key>
+	<string>NSKeyedArchiver</string>
+	<key>$version</key>
+	<integer>100000</integer>
+	<key>$top</key>
+	<dict>
+		<key>Version</key>
+		<integer>1</integer>
+		<key>11111111-2222-3333-4444-555555555555</key>
+		<dict><key>CF$UID</key><integer>1</integer></dict>
+	</dict>
+	<key>$objects</key>
+	<array>
+		<string>$null</string>
+		<!-- 1: the configuration -->
+		<dict>
+			<key>$class</key><dict><key>CF$UID</key><integer>2</integer></dict>
+			<key>Name</key><dict><key>CF$UID</key><integer>3</integer></dict>
+			<key>Identifier</key><dict><key>CF$UID</key><integer>4</integer></dict>
+			<key>Application</key><dict><key>CF$UID</key><integer>6</integer></dict>
+			<key>ContentFilter</key><dict><key>CF$UID</key><integer>7</integer></dict>
+			<key>ProfileInfo</key><dict><key>CF$UID</key><integer>11</integer></dict>
+			<key>Grade</key><integer>1</integer>
+		</dict>
+		<dict><key>$classname</key><string>NEConfiguration</string><key>$classes</key><array><string>NEConfiguration</string><string>NSObject</string></array></dict>
+		<string>Example Filter</string>
+		<!-- 4: NSUUID -->
+		<dict>
+			<key>$class</key><dict><key>CF$UID</key><integer>5</integer></dict>
+			<key>NS.uuidbytes</key><data>ERERESIiMzNERFVVVVVVVQ==</data>
+		</dict>
+		<dict><key>$classname</key><string>NSUUID</string><key>$classes</key><array><string>NSUUID</string><string>NSObject</string></array></dict>
+		<string>com.example.agent</string>
+		<!-- 7: the content filter -->
+		<dict>
+			<key>$class</key><dict><key>CF$UID</key><integer>8</integer></dict>
+			<key>Enabled</key><true/>
+			<key>PerApp</key><dict><key>CF$UID</key><integer>0</integer></dict>
+			<key>Provider</key><dict><key>CF$UID</key><integer>9</integer></dict>
+		</dict>
+		<dict><key>$classname</key><string>NEContentFilter</string><key>$classes</key><array><string>NEContentFilter</string><string>NSObject</string></array></dict>
+		<!-- 9: the filter provider -->
+		<dict>
+			<key>$class</key><dict><key>CF$UID</key><integer>10</integer></dict>
+			<key>DataProviderBundleIdentifier</key><dict><key>CF$UID</key><integer>14</integer></dict>
+			<key>FilterSockets</key><true/>
+			<key>FilterPackets</key><false/>
+		</dict>
+		<dict><key>$classname</key><string>NEFilterProviderConfiguration</string><key>$classes</key><array><string>NEFilterProviderConfiguration</string><string>NSObject</string></array></dict>
+		<!-- 11: the profile -->
+		<dict>
+			<key>$class</key><dict><key>CF$UID</key><integer>12</integer></dict>
+			<key>PayloadOrganization</key><dict><key>CF$UID</key><integer>13</integer></dict>
+		</dict>
+		<dict><key>$classname</key><string>NEProfileIngestionPayloadInfo</string><key>$classes</key><array><string>NEProfileIngestionPayloadInfo</string><string>NSObject</string></array></dict>
+		<string>Example Corp</string>
+		<string>com.example.filter.data</string>
+	</array>
+</dict>
+</plist>
