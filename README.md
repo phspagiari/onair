@@ -158,6 +158,8 @@ afterwards: twelve hours of log take seconds to read.
 
 ## The views
 
+The live view has four: Live, Network, Device and Browser. `1` to `4` switch between them.
+
 ### Live (`1`)
 
 Who holds each sensor and since when, which sharing services are on, and which TCP ports are
