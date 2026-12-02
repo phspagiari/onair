@@ -112,10 +112,18 @@ func attachSite(ctx context.Context, r runner.Runner, h *model.Hold, fam browser
 	h.Via = browser.Attribute(h.Kind, instances, h.Since, sinceKnown, read)
 }
 
+// PostureInput carries the file-system seams the posture sources read through.
+type PostureInput struct {
+	ReadDir  func(string) ([]os.DirEntry, error) // lists /Library/Managed Preferences; nil marks the domains unknown
+	ReadFile browser.ReadFile                    // reads the posture sources kept in files; nil marks them unknown
+	Home     string                              // the user's home directory
+}
+
 // Posture runs sysext.List once, then management.Collect and network.Collect, which
 // share its result and the profiles. The certificates are the raw System-keychain CAs
 // the TLS check compares chains against.
-func Posture(ctx context.Context, r runner.Runner, readDir func(string) ([]os.DirEntry, error)) (model.Network, model.Management, []*x509.Certificate) {
+func Posture(ctx context.Context, r runner.Runner, in PostureInput) (model.Network, model.Management, []*x509.Certificate) {
+	readDir := in.ReadDir
 	if readDir == nil {
 		readDir = func(string) ([]os.DirEntry, error) { return nil, errors.New("no directory reader configured") }
 	}
@@ -155,7 +163,7 @@ func Snapshot(ctx context.Context, r runner.Runner, res *procs.Resolver, opt Opt
 	go func() {
 		defer wg.Done()
 		var certs []*x509.Certificate
-		snap.Network, snap.Management, certs = Posture(ctx, r, opt.ReadDir)
+		snap.Network, snap.Management, certs = Posture(ctx, r, PostureInput{ReadDir: opt.ReadDir, ReadFile: opt.ReadFile, Home: opt.Home})
 		if opt.TLS {
 			RunTLSCheck(ctx, &snap.Network, certs, opt.Chain, now)
 		}

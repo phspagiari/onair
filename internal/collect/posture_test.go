@@ -146,7 +146,7 @@ func pemOf(c *x509.Certificate) []byte {
 func posture(t *testing.T, m map[string]runner.FakeResponse) (model.Network, model.Management, []*x509.Certificate, *runner.Fake) {
 	t.Helper()
 	f := &runner.Fake{Responses: m}
-	n, mg, certs := Posture(context.Background(), f, readDirFrom(managedPrefs))
+	n, mg, certs := Posture(context.Background(), f, PostureInput{ReadDir: readDirFrom(managedPrefs)})
 	return n, mg, certs, f
 }
 
@@ -239,14 +239,14 @@ func TestPostureProfilesFailureMarksProfilesAndManagedPayloads(t *testing.T) {
 
 func TestPostureNilReadDirIsAnErrorNotAnEmptyList(t *testing.T) {
 	f := &runner.Fake{Responses: postureResponses(nil)}
-	_, mg, _ := Posture(context.Background(), f, nil)
+	_, mg, _ := Posture(context.Background(), f, PostureInput{})
 	if mg.ManagedDomainsErr == "" {
 		t.Error("ManagedDomainsErr is empty: a missing directory reader must read as unknown")
 	}
 }
 
 func TestPostureEverythingFailing(t *testing.T) {
-	n, mg, certs := Posture(context.Background(), &runner.Fake{}, readDirFrom(fstest.MapFS{}))
+	n, mg, certs := Posture(context.Background(), &runner.Fake{}, PostureInput{ReadDir: readDirFrom(fstest.MapFS{})})
 	if n.Proxy.Known || n.VPNsErr == "" || n.CAsErr == "" || n.FirewallErr == "" || mg.Enrollment.Known || mg.ProfilesErr == "" {
 		t.Errorf("every failing source must mark itself: %+v %+v", n, mg)
 	}

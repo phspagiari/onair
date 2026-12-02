@@ -71,9 +71,10 @@ func (m *Model) postureCmd() tea.Cmd {
 	m.post.inflight = true
 	m.post.last = m.opt.Now()
 	seq := m.post.seq
-	ctx, r, readDir := m.ctx, m.r, m.opt.ReadDir
+	ctx, r := m.ctx, m.r
+	in := collect.PostureInput{ReadDir: m.opt.ReadDir, ReadFile: m.opt.ReadFile, Home: m.opt.Home}
 	return func() tea.Msg {
-		n, mg, certs := collect.Posture(ctx, r, readDir)
+		n, mg, certs := collect.Posture(ctx, r, in)
 		return postureMsg{seq: seq, net: n, mgmt: mg, certs: certs}
 	}
 }
