@@ -58,7 +58,8 @@ type Detected struct {
 func Detect(n model.Network, reg []Adapter) []Detected {
 	ids := map[string]bool{}
 	for _, c := range n.Configurations {
-		if !agentKinds[c.Kind] {
+		// A configuration that is switched off steers nothing.
+		if !agentKinds[c.Kind] || (c.Enabled != nil && !*c.Enabled) {
 			continue
 		}
 		for _, p := range c.Providers {
@@ -248,9 +249,9 @@ func Verdict(st model.AgentState, t Target, sockets []model.AppSocket, complete 
 			remotePorts = append(remotePorts, p)
 		}
 	}
+	var off []int // live remote ports outside a web-only scope
 	if st.TrafficScope == model.ScopeWeb {
 		seen := map[int]bool{}
-		var off []int
 		for _, p := range remotePorts {
 			if !webPort(p) && !seen[p] {
 				seen[p] = true
@@ -284,6 +285,10 @@ func Verdict(st model.AgentState, t Target, sockets []model.AppSocket, complete 
 			}
 		}
 		switch {
+		case bypassed == 0 && len(off) > 0:
+			// The flows the agent logged were steered, but the app also talks on a port the
+			// agent's web-only scope never sees.
+			v.Verdict = model.VerdictPartly
 		case bypassed == 0:
 			v.Verdict = model.VerdictSteered
 		case steered == 0:

@@ -64,6 +64,26 @@ func TestDetectGroupsByAdapterAndKeepsTheRest(t *testing.T) {
 	}
 }
 
+func TestDetectSkipsDisabledConfigurations(t *testing.T) {
+	n := network()
+	n.Configurations = append(n.Configurations, model.NEConfig{
+		Name: "Example Off", Kind: model.NEKindContentFilter, Enabled: boolp(false), Providers: []string{"com.example.off.filter"},
+	})
+	ids := map[string]bool{}
+	for _, d := range Detect(n, nil) {
+		for _, id := range d.BundleIDs {
+			ids[id] = true
+		}
+	}
+	if ids["com.example.off.filter"] {
+		t.Error("a disabled configuration's provider was detected as an agent")
+	}
+	// Positive control: an enabled configuration and one whose state is unreadable both count.
+	if !ids["com.example.agent.filter"] || !ids["com.example.other.tunnel"] {
+		t.Errorf("enabled or unknown-state providers missing: %v", ids)
+	}
+}
+
 func TestCollectAgentWithNoAdapterIsPresentNotRead(t *testing.T) {
 	reads := 0
 	got := CollectWith(network(), source.Inputs{}, []Adapter{exampleAdapter{state: model.AgentState{TrafficScope: model.ScopeWeb}, reads: &reads}})
@@ -173,10 +193,16 @@ func TestVerdict(t *testing.T) {
 			verdict: model.VerdictUnknown, notes: []string{"port 5222 is outside the agent's web scope"},
 		},
 		{
-			name:    "flows decide, and the note still shows",
+			name:    "steered flows plus a live socket outside the web scope is partly steered",
 			st:      web(nil, flow("exampleapp", "chat.example.com", 443, model.FlowSteered, 0)),
 			sockets: []model.AppSocket{sock("198.51.100.7:5222")},
-			verdict: model.VerdictSteered, notes: []string{"port 5222 is outside the agent's web scope"},
+			verdict: model.VerdictPartly, notes: []string{"port 5222 is outside the agent's web scope"},
+		},
+		{
+			name:    "steered flows and only web-port sockets stay steered",
+			st:      web(nil, flow("exampleapp", "chat.example.com", 443, model.FlowSteered, 0)),
+			sockets: []model.AppSocket{sock("198.51.100.7:443")},
+			verdict: model.VerdictSteered, notes: []string{},
 		},
 		{
 			name:    "no evidence",

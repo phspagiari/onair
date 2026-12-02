@@ -22,27 +22,27 @@ LISTENERS  (own processes only; run with sudo to see all)
   49152  [::1]      rapportd         612  alex
 
 NETWORK
-  ● System proxy       HTTPS proxy.example.com:8080, PAC http://example.com/proxy.pac
-  ○ VPN                Corp VPN      Disconnected  (com.example.vpn)
-  ● VPN                Office IPSec  Connected  (IPSec)
-  ? VPN                unknown       (1 unrecognised service line(s))
-  ● Network ext        com.example.vpn.nwextension  activated enabled · VPN
-  ○ Network ext        com.example.old.nwextension  terminated waiting to uninstall on reboot · app tunnel
-  ● Network ext        com.example.filter.data      activated enabled · content filter · endpoint security
-  ● Content filter     Example Filter  2 apps
-  ○ App tunnel         Example Tunnel  no per-app list, 1 excluded
-  ? DNS proxy          Example DNS  (DNSProxy: format not recognised)
-  ● Managed payload    com.apple.security.root
-  ● Managed payload    com.apple.webcontent-filter
-  ● Extra CA           ca.office.example.com  Example Corp  expires 2033-06-30
-  ● Extra CA           Bare CA                expires 2030-01-05
-  ? Extra CA           unknown                (1 certificate(s) in the System keychain could not be parsed)
-    DNS                192.168.10.1        en1
-    DNS                10.0.0.2, 10.0.0.3  utun3  domain corp.example.com
-  ? Default route      unknown  (netstat exit 1)
-    Tunnels            5  (utun0 … utun4)
-  ● Firewall           on (block all)
-    TLS check          10:00:00, as seen by this process
+  ● System proxy     HTTPS proxy.example.com:8080, PAC http://example.com/proxy.pac
+  ○ VPN              Corp VPN      Disconnected  (com.example.vpn)
+  ● VPN              Office IPSec  Connected  (IPSec)
+  ? VPN              unknown       (1 unrecognised service line(s))
+  ● Network ext      com.example.vpn.nwextension  activated enabled · VPN
+  ○ Network ext      com.example.old.nwextension  terminated waiting to uninstall on reboot · app tunnel
+  ● Network ext      com.example.filter.data      activated enabled · content filter · endpoint security
+  ● Content filter   Example Filter  2 apps
+  ○ App tunnel       Example Tunnel  no per-app list, 1 excluded
+  ? DNS proxy        Example DNS  (DNSProxy: format not recognised)
+  ● Managed payload  com.apple.security.root
+  ● Managed payload  com.apple.webcontent-filter
+  ● Extra CA         ca.office.example.com  Example Corp  expires 2033-06-30
+  ● Extra CA         Bare CA                expires 2030-01-05
+  ? Extra CA         unknown                (1 certificate(s) in the System keychain could not be parsed)
+    DNS              192.168.10.1        en1
+    DNS              10.0.0.2, 10.0.0.3  utun3  domain corp.example.com
+  ? Default route    unknown  (netstat exit 1)
+    Tunnels          5  (utun0 … utun4)
+  ● Firewall         on (block all)
+    TLS check        10:00:00, as seen by this process
   ● www.google.com     LOCAL CA  ca.office.example.com
   ○ www.apple.com      public    Apple Inc.
   ? www.wikipedia.org  unknown   (dial tcp: i/o timeout)
@@ -53,7 +53,7 @@ DEVICE
   ? Managed domains   unknown  (open /Library/Managed Preferences: permission denied)
   ● Security ext      com.example.edr.agent  activated enabled
   ○ Security ext      com.example.edr.agent  terminated waiting to uninstall on reboot
-  ● camera extension  com.example.cam.ext  activated enabled
+  ● Camera extension  com.example.cam.ext  activated enabled
 
 BROWSER
   ● Cloud managed  Chrome

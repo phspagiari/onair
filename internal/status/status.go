@@ -314,10 +314,16 @@ func writeRows(b *strings.Builder, rs []rows.Row) {
 // wide as the widest label of the block; every other column except the last is as wide
 // as the widest cell in its group, so a lone row keeps single-space-pair separators.
 func writeBlock(b *strings.Builder, lines []line) {
-	wLabel := 0
+	// TLS result rows carry a host name as their label. They are padded among
+	// themselves, so a long host does not widen every other row of the block.
+	wLabel, wTLS := 0, 0
 	wCell := map[string][]int{}
 	for _, l := range lines {
-		wLabel = max(wLabel, width(l.cells[0]))
+		if l.group == rows.TitleTLS {
+			wTLS = max(wTLS, width(l.cells[0]))
+		} else {
+			wLabel = max(wLabel, width(l.cells[0]))
+		}
 		for i := 1; i < len(l.cells)-1; i++ { // the last cell is never padded
 			for len(wCell[l.group]) <= i {
 				wCell[l.group] = append(wCell[l.group], 0)
@@ -330,7 +336,11 @@ func writeBlock(b *strings.Builder, lines []line) {
 		if marker == "" {
 			marker = " "
 		}
-		out := "  " + marker + " " + padRight(l.cells[0], wLabel)
+		w := wLabel
+		if l.group == rows.TitleTLS {
+			w = wTLS
+		}
+		out := "  " + marker + " " + padRight(l.cells[0], w)
 		for i := 1; i < len(l.cells); i++ {
 			cell := l.cells[i]
 			if i < len(l.cells)-1 {
