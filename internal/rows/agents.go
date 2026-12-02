@@ -104,8 +104,19 @@ func App(e model.AppExposure, loc *time.Location) []Section {
 		{TitleApp, []Row{appRow(e)}},
 		{TitleAppSockets, socketRows(e)},
 		{TitleAppConfigs, coverageRows(e)},
-		{TitleAppAgents, verdictRows(e, loc)},
+		{TitleAppAgents, verdictRows(e, loc, true)},
 		{TitleTLS, tlsRows(model.Network{TLS: e.TLS, TLSCheckedAt: e.TLSCheckedAt}, loc)},
+	})
+}
+
+// AppSummary is App without the application's sockets, flows and TLS check: the
+// application, the configurations that name it, and each agent's verdict with its notes.
+// It is the preview of a selected application, before its detail is asked for.
+func AppSummary(e model.AppExposure) []Section {
+	return cleanSections([]Section{
+		{TitleApp, []Row{appRow(e)}},
+		{TitleAppConfigs, coverageRows(e)},
+		{TitleAppAgents, verdictRows(e, nil, false)},
 	})
 }
 
@@ -192,9 +203,9 @@ func verdictMarker(v string) string {
 	return MarkerUnknown
 }
 
-// verdictRows is, per agent, the verdict row, then its notes, then the application's
-// flows aggregated per (host, port, decision).
-func verdictRows(e model.AppExposure, loc *time.Location) []Row {
+// verdictRows is, per agent, the verdict row, then its notes, then, with flows, the
+// application's flows aggregated per (host, port, decision).
+func verdictRows(e model.AppExposure, loc *time.Location, flows bool) []Row {
 	var rs []Row
 	for _, v := range e.Agents {
 		third := v.Verdict
@@ -210,6 +221,9 @@ func verdictRows(e model.AppExposure, loc *time.Location) []Row {
 		})
 		for _, n := range v.Notes {
 			rs = append(rs, Row{Marker: MarkerNote, Cells: []string{"Note", n}})
+		}
+		if !flows {
+			continue
 		}
 		for i, f := range v.Flows {
 			if i == maxFlowRows {

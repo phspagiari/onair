@@ -1,8 +1,10 @@
 package rows
 
 import (
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/phspagiari/onair/internal/model"
 )
@@ -61,6 +63,55 @@ func TestAppVerdict(t *testing.T) {
 	} {
 		if got := AppVerdict(c.e); got != c.want {
 			t.Errorf("%s: AppVerdict = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// The summary is App's own rows, less the sockets, the flows and the TLS check.
+func TestAppSummaryIsAppWithoutSocketsFlowsOrTLS(t *testing.T) {
+	at := time.Date(2026, 1, 15, 10, 0, 0, 0, time.UTC)
+	e := model.AppExposure{
+		Name: "Example Chat", BundleID: "com.example.chat", PIDs: []int{100},
+		Sockets:        []model.AppSocket{{Proto: "TCP", Local: "192.0.2.1:50000", Remote: "198.51.100.20:5222", PID: 100}},
+		Configurations: []model.AppCoverage{{Name: "Example Proxy", Kind: model.NEKindAppTunnel, Relation: model.CoverageListed}},
+		Agents: []model.AppAgentVerdict{{Agent: "Example Agent", Verdict: model.VerdictPartly, Notes: []string{"port 5222 is outside the agent's web scope"},
+			Flows: []model.AppFlowSummary{{Host: "chat.example.com", Port: 443, Decision: model.FlowSteered, Count: 3, First: &at, Last: &at}}}},
+	}
+	full := App(e, nil)
+	sum := AppSummary(e)
+	var titles []string
+	for _, s := range sum {
+		titles = append(titles, s.Title)
+	}
+	if strings.Join(titles, ",") != TitleApp+","+TitleAppConfigs+","+TitleAppAgents {
+		t.Fatalf("titles = %v", titles)
+	}
+	text := ""
+	for _, s := range sum {
+		for _, r := range s.Rows {
+			text += strings.Join(append(r.Cells, r.Detail...), " ") + "\n"
+		}
+	}
+	for _, banned := range []string{"chat.example.com", "198.51.100.20"} {
+		if strings.Contains(text, banned) {
+			t.Errorf("summary shows %q:\n%s", banned, text)
+		}
+	}
+	if !strings.Contains(text, "partly steered") || !strings.Contains(text, "port 5222") || !strings.Contains(text, "listed") {
+		t.Errorf("summary lacks the verdict, its note or the configuration:\n%s", text)
+	}
+	// Every summary row is one of App's rows.
+	for _, s := range sum {
+		for _, r := range s.Rows {
+			found := false
+			for _, fs := range full {
+				for _, fr := range fs.Rows {
+					found = found || reflect.DeepEqual(r, fr)
+				}
+			}
+			if !found {
+				t.Errorf("summary row %+v is not in App", r)
+			}
 		}
 	}
 }
