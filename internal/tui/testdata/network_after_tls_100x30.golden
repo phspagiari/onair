@@ -3,8 +3,10 @@
 │ IN THE PATH                                                                                      │
 │   ○ System proxy     none                                                                        │
 │   ○ VPN              Corp VPN                        Disconnected  (com.example.vpn)             │
-│   ● Network ext      com.example.proxy.nwextension   activated enabled                           │
-│   ● Network ext      com.example.filter.nwextension  activated enabled                           │
+│   ● Network ext      com.example.proxy.nwextension   activated enabled · app tunnel              │
+│   ● Network ext      com.example.filter.nwextension  activated enabled · content filter          │
+│   ● Content filter   Example Filter                  no per-app list                             │
+│   ● App tunnel       Example Proxy                   2 apps                                      │
 │   ● Managed payload  com.apple.webcontent-filter                                                 │
 │ TRUST                                                                                            │
 │   ● Extra CA  ca.office.example.com  Example Corp  expires 2033-06-30                            │
@@ -17,9 +19,7 @@
 │     TLS check          10:00:00, as seen by this process                                         │
 │ › ● www.google.com     LOCAL CA  ca.office.example.com                                           │
 │   ● github.com         LOCAL CA  ca.office.example.com                                           │
-│   ○ www.apple.com      public    Example Public CA                                               │
-│   ● www.wikipedia.org  LOCAL CA  ca.office.example.com                                           │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╰───────────────────────────────────────────────────────────────────────────────────── 1-19 of 21 ─╯
 ╭ Selected ────────────────────────────────────────────────────────────────────────────────────────╮
 │ www.google.com · LOCAL CA                                                                        │
 │ issuer Example Corp                                                                              │

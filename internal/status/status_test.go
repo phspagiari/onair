@@ -2,6 +2,7 @@ package status
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"flag"
 	"os"
@@ -12,6 +13,9 @@ import (
 
 	"github.com/phspagiari/onair/internal/collect"
 	"github.com/phspagiari/onair/internal/model"
+	"github.com/phspagiari/onair/internal/neconfig/archivetest"
+	"github.com/phspagiari/onair/internal/rows"
+	"github.com/phspagiari/onair/internal/runner"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/status.golden.txt")
@@ -97,8 +101,22 @@ func richNetwork() model.Network {
 			{Host: "www.wikipedia.org", Err: "dial tcp: i/o timeout"},
 		},
 		TLSCheckedAt: &checked,
+		Configurations: []model.NEConfig{
+			{Identifier: "11111111-2222-3333-4444-555555555555", Name: "Example Filter", Kind: model.NEKindContentFilter, Enabled: yes(),
+				Application: "com.example.agent", Providers: []string{"com.example.filter.data"}, Organization: "Example Corp",
+				ProfileOrg: "Example Corp", PerApp: []string{"com.example.browser", "com.example.mail"}, PerAppListed: true, PerAppComplete: true},
+			{Identifier: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE", Name: "Example Tunnel", Kind: model.NEKindAppTunnel, Enabled: no(),
+				Providers: []string{"com.example.old.nwextension"}, PerAppComplete: true, ExcludedDomains: []string{"example.com"}},
+			{Identifier: "01234567-89AB-CDEF-0123-456789ABCDEF", Name: "Example DNS", Kind: model.NEKindDNSProxy,
+				Err: "DNSProxy: format not recognised"},
+			{Identifier: "99999999-9999-9999-9999-999999999999", Name: "Corp VPN", Kind: model.NEKindVPN, Enabled: no(),
+				Providers: []string{"com.example.vpn.nwextension"}, PerAppComplete: true},
+		},
 	}
 }
+
+func yes() *bool { v := true; return &v }
+func no() *bool  { v := false; return &v }
 
 func richManagement() model.Management {
 	return model.Management{
@@ -534,5 +552,54 @@ func TestJSONEmptySlicesPrintAsArrays(t *testing.T) {
 	}
 	if strings.Contains(b.String(), "null") {
 		t.Errorf("JSON contains null:\n%s", b.String())
+	}
+}
+
+// ---- Network Extension configuration secrets (AC4)
+
+// The configuration store holds VPN and filter credentials. They must not reach the
+// JSON, the status text or the rows; the name, which is read, must.
+func TestNEConfigSecretsNeverReachOutput(t *testing.T) {
+	render := func(t *testing.T, store []byte) (string, string, string) {
+		t.Helper()
+		read := func(string) ([]byte, error) { return store, nil }
+		n, m, _ := collect.Posture(context.Background(), &runner.Fake{}, collect.PostureInput{ReadFile: read})
+		if n.ConfigurationsErr != "" || len(n.Configurations) != 2 {
+			t.Fatalf("configurations %+v err %q", n.Configurations, n.ConfigurationsErr)
+		}
+		s := model.Snapshot{TakenAt: now, Host: "mbp", Network: n, Management: m}
+		collect.EmptySlices(&s)
+		js, err := json.Marshal(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var rs strings.Builder
+		for _, sec := range append(rows.Network(n, nil), rows.Management(m)...) {
+			for _, r := range sec.Rows {
+				rs.WriteString(strings.Join(r.Cells, "|") + "|" + strings.Join(r.Detail, "|") + "|" + r.Hint + "\n")
+			}
+		}
+		return string(js), text(t, s), rs.String()
+	}
+
+	js, txt, rs := render(t, archivetest.Secrets("Example Filter"))
+	for where, out := range map[string]string{"json": js, "text": txt, "rows": rs} {
+		if strings.Contains(out, archivetest.Canary) {
+			t.Errorf("a secret reached the %s output:\n%s", where, out)
+		}
+	}
+	if !strings.Contains(txt, "Content filter") || !strings.Contains(rs, "com.example.filter.data") {
+		t.Errorf("the configuration did not render at all:\n%s", txt)
+	}
+
+	// Positive control: the canary in Name, which the parser reads, shows everywhere.
+	js, txt, rs = render(t, archivetest.Secrets("Example Filter "+archivetest.Canary+"-name"))
+	for where, out := range map[string]string{"json": js, "text": txt, "rows": rs} {
+		if !strings.Contains(out, archivetest.Canary+"-name") {
+			t.Errorf("the name canary is missing from the %s output:\n%s", where, out)
+		}
+		if n := strings.Count(out, archivetest.Canary); n != strings.Count(out, archivetest.Canary+"-name") {
+			t.Errorf("%s: a canary other than the name's appeared", where)
+		}
 	}
 }

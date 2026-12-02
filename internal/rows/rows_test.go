@@ -403,7 +403,7 @@ func TestManagementDetails(t *testing.T) {
 		t.Errorf("profile without a date: %q", single)
 	}
 	x := section(t, ss, "SECURITY EXTENSIONS").Rows[0]
-	if want := []string{"team BBBBBBBBBB", "version 4.22/120.55", "endpoint_security"}; !reflect.DeepEqual(x.Detail, want) {
+	if want := []string{"sees process launches and file events", "team BBBBBBBBBB", "version 4.22/120.55"}; !reflect.DeepEqual(x.Detail, want) {
 		t.Errorf("extension detail = %q, want %q", x.Detail, want)
 	}
 }

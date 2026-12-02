@@ -3,8 +3,10 @@
 │ IN THE PATH                                                                                      │
 │ › ○ System proxy     none                                                                        │
 │   ○ VPN              Corp VPN                        Disconnected  (com.example.vpn)             │
-│   ● Network ext      com.example.proxy.nwextension   activated enabled                           │
-│   ● Network ext      com.example.filter.nwextension  activated enabled                           │
+│   ● Network ext      com.example.proxy.nwextension   activated enabled · app tunnel              │
+│   ● Network ext      com.example.filter.nwextension  activated enabled · content filter          │
+│   ● Content filter   Example Filter                  no per-app list                             │
+│   ● App tunnel       Example Proxy                   2 apps                                      │
 │   ● Managed payload  com.apple.webcontent-filter                                                 │
 │ TRUST                                                                                            │
 │   ● Extra CA  ca.office.example.com  Example Corp  expires 2033-06-30                            │
@@ -15,8 +17,6 @@
 │   ○ Firewall       off                                                                           │
 │ TLS CHECK                                                                                        │
 │     press t: one handshake each to 4 public hosts                                                │
-│                                                                                                  │
-│                                                                                                  │
 │                                                                                                  │
 │                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯

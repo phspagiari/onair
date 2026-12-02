@@ -37,6 +37,17 @@ const (
 	TitleBrowser    = "BROWSER"
 )
 
+// Labels of the Network Extension configuration rows.
+const (
+	labelContentFilter = "Content filter"
+	labelAppTunnel     = "App tunnel"
+	labelDNSProxy      = "DNS proxy"
+	labelNetworkConfig = "Network config"
+)
+
+// esPhrase is what an endpoint-security client can do, said once for every such extension.
+const esPhrase = "sees process launches and file events"
+
 // Row is one line of the Network or Management view.
 type Row struct {
 	Marker string   // MarkerOn, MarkerOff, MarkerUnknown or ""
@@ -266,22 +277,154 @@ func inPathRows(n model.Network) []Row {
 	}
 	rs = append(rs, withStatus(vpns, "VPN", n.VPNsErr)...)
 
+	roles := extensionRoles(n.Configurations)
 	var exts []Row
 	for _, e := range n.Extensions {
+		state := e.State
+		if r := roles[e.BundleID]; r != "" {
+			state += " · " + r
+		}
 		exts = append(exts, Row{
 			Marker: present(e.Active),
-			Cells:  []string{"Network ext", e.BundleID, e.State},
+			Cells:  []string{"Network ext", e.BundleID, state},
 			Detail: detail(e.Name, labelled("team", e.TeamID), labelled("version", e.Version)),
 			Hint:   hintNetworkExt,
 		})
 	}
 	rs = append(rs, withStatus(exts, "Network ext", n.ExtensionsErr)...)
+	rs = append(rs, configurationRows(n)...)
 
 	var payloads []Row
 	for _, p := range n.ManagedPayloads {
 		payloads = append(payloads, Row{Marker: MarkerOn, Cells: []string{"Managed payload", p}, Hint: hintProfiles})
 	}
 	return append(rs, withStatus(payloads, "Managed payload", n.ManagedPayloadsErr)...)
+}
+
+// roleOrder is the kinds in the order their roles are shown, with the words for each.
+var roleOrder = []struct{ kind, role string }{
+	{model.NEKindContentFilter, "content filter"},
+	{model.NEKindAppTunnel, "app tunnel"},
+	{model.NEKindDNSProxy, "DNS proxy"},
+	{model.NEKindVPN, "VPN"},
+}
+
+// extensionRoles maps a provider bundle id to the roles the configurations give it,
+// "content filter · app tunnel": unique, in roleOrder. Matching is exact.
+func extensionRoles(configs []model.NEConfig) map[string]string {
+	kinds := map[string]map[string]bool{}
+	for _, c := range configs {
+		for _, p := range c.Providers {
+			if kinds[p] == nil {
+				kinds[p] = map[string]bool{}
+			}
+			kinds[p][c.Kind] = true
+		}
+	}
+	out := make(map[string]string, len(kinds))
+	for p, ks := range kinds {
+		var roles []string
+		for _, o := range roleOrder {
+			if ks[o.kind] {
+				roles = append(roles, o.role)
+			}
+		}
+		out[p] = strings.Join(roles, " · ")
+	}
+	return out
+}
+
+// configurationRows is one row per content filter, app tunnel and DNS proxy
+// configuration, then the "?" row of the source error. VPN configurations are
+// not rows: the VPN rows already come from scutil. With nothing to show there is no
+// row at all, not a "none" row.
+func configurationRows(n model.Network) []Row {
+	var rs []Row
+	for _, c := range n.Configurations {
+		var label string
+		switch c.Kind {
+		case model.NEKindContentFilter:
+			label = labelContentFilter
+		case model.NEKindAppTunnel:
+			label = labelAppTunnel
+		case model.NEKindDNSProxy:
+			label = labelDNSProxy
+		default:
+			continue
+		}
+		rs = append(rs, configurationRow(label, c))
+	}
+	if n.ConfigurationsErr != "" {
+		rs = append(rs, errRow(labelNetworkConfig, n.ConfigurationsErr))
+	}
+	return rs
+}
+
+func configurationRow(label string, c model.NEConfig) Row {
+	if c.Err != "" {
+		l := lines(c.Err)
+		var text string
+		if len(l) > 0 {
+			text = "(" + l[0] + ")"
+		}
+		return Row{Marker: MarkerUnknown, Cells: cellsOf(label, orDash(c.Name), text), Detail: l, Hint: hintNetworkExt}
+	}
+	marker := MarkerUnknown
+	if c.Enabled != nil {
+		marker = present(*c.Enabled)
+	}
+	profile := "not from a profile"
+	switch {
+	case c.ProfileOrg != "":
+		profile = "profile " + c.ProfileOrg
+	case c.ProfileID != "":
+		profile = "profile " + c.ProfileID
+	}
+	var app string
+	switch {
+	case c.ApplicationName != "" && c.Application != "":
+		app = "app " + c.ApplicationName + " (" + c.Application + ")"
+	case c.ApplicationName != "":
+		app = "app " + c.ApplicationName
+	case c.Application != "":
+		app = "app " + c.Application
+	}
+	var providers string
+	if len(c.Providers) > 0 {
+		providers = "providers " + strings.Join(c.Providers, ", ")
+	}
+	return Row{
+		Marker: marker,
+		Cells:  []string{label, orDash(c.Name), scopeText(c)},
+		Detail: detail(providers, profile, app),
+		Hint:   hintNetworkExt,
+	}
+}
+
+// scopeText says which apps a configuration lists. No list is "no per-app list", never
+// "all apps": a provider can choose its flows at run time.
+func scopeText(c model.NEConfig) string {
+	apps := strconv.Itoa(len(c.PerApp)) + " apps"
+	if len(c.PerApp) == 1 {
+		apps = "1 app"
+	}
+	var s string
+	switch {
+	case !c.PerAppListed:
+		s = "no per-app list"
+	case c.PerAppComplete:
+		s = apps
+	default:
+		s = apps + " (format not recognised)"
+	}
+	if x := len(c.ExceptionApps) + len(c.ExcludedDomains); x > 0 {
+		s += ", " + strconv.Itoa(x) + " excluded"
+	}
+	if !c.PerAppListed && !c.PerAppComplete {
+		// No per-app list, so what could not be read is in the exception list.
+		s += ", exceptions (format not recognised)"
+	}
+	return s
 }
 
 // vpnMarker: only a state macOS prints as Connected is in the path and only
@@ -480,7 +623,7 @@ func extensionRows(m model.Management) []Row {
 		rs = append(rs, Row{
 			Marker: present(e.Active),
 			Cells:  []string{"Security ext", e.BundleID, joinNonEmpty("  ", e.Category, e.State)},
-			Detail: detail(labelled("team", e.TeamID), labelled("version", e.Version), e.Category),
+			Detail: extensionDetail(e),
 			Hint:   hintSecurity,
 		})
 	}
@@ -574,4 +717,13 @@ func browserRows(m model.Management) []Row {
 		rs = append(rs, noneRow("Extension"))
 	}
 	return rs
+}
+
+// extensionDetail says what an endpoint-security extension can see; any other
+// category keeps the team, the version and the category.
+func extensionDetail(e model.SystemExtension) []string {
+	if e.Category == "endpoint_security" {
+		return detail(esPhrase, labelled("team", e.TeamID), labelled("version", e.Version))
+	}
+	return detail(labelled("team", e.TeamID), labelled("version", e.Version), e.Category)
 }

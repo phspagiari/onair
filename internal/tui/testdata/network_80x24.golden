@@ -3,8 +3,10 @@
 │ IN THE PATH                                                                  │
 │ › ○ System proxy     none                                                    │
 │   ○ VPN              Corp VPN                   Disconnected  (com.example.… │
-│   ● Network ext      com.example.proxy.nwexte…  activated enabled            │
-│   ● Network ext      com.example.filter.nwext…  activated enabled            │
+│   ● Network ext      com.example.proxy.nwexte…  activated enabled · app tun… │
+│   ● Network ext      com.example.filter.nwext…  activated enabled · content… │
+│   ● Content filter   Example Filter             no per-app list              │
+│   ● App tunnel       Example Proxy              2 apps                       │
 │   ● Managed payload  com.apple.webcontent-filter                             │
 │ TRUST                                                                        │
 │   ● Extra CA  ca.office.example.com  Example Corp  expires 2033-06-30        │
@@ -13,9 +15,7 @@
 │     Default route  192.168.10.1  en1                                         │
 │     Tunnels        5             (utun0 … utun4)                             │
 │   ○ Firewall       off                                                       │
-│ TLS CHECK                                                                    │
-│     TLS check          10:00:00, as seen by this process                     │
-╰───────────────────────────────────────────────────────────────── 1-15 of 19 ─╯
+╰───────────────────────────────────────────────────────────────── 1-15 of 21 ─╯
 ╭ Selected ────────────────────────────────────────────────────────────────────╮
 │ System proxy · none                                                          │
 │                                                                              │

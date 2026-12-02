@@ -26,8 +26,11 @@ NETWORK
   ○ VPN                Corp VPN      Disconnected  (com.example.vpn)
   ● VPN                Office IPSec  Connected  (IPSec)
   ? VPN                unknown       (1 unrecognised service line(s))
-  ● Network ext        com.example.vpn.nwextension  activated enabled
-  ○ Network ext        com.example.old.nwextension  terminated waiting to uninstall on reboot
+  ● Network ext        com.example.vpn.nwextension  activated enabled · VPN
+  ○ Network ext        com.example.old.nwextension  terminated waiting to uninstall on reboot · app tunnel
+  ● Content filter     Example Filter  2 apps
+  ○ App tunnel         Example Tunnel  no per-app list, 1 excluded
+  ? DNS proxy          Example DNS  (DNSProxy: format not recognised)
   ● Managed payload    com.apple.security.root
   ● Managed payload    com.apple.webcontent-filter
   ● Extra CA           ca.office.example.com  Example Corp  expires 2033-06-30

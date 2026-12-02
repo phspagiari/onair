@@ -120,8 +120,18 @@ func testNetwork() model.Network {
 		Tunnels:         []string{"utun0", "utun1", "utun2", "utun3", "utun4"},
 		Firewall:        model.Off,
 		TLS:             []model.TLSResult{},
+		Configurations: []model.NEConfig{
+			{Identifier: "11111111-2222-3333-4444-555555555555", Name: "Example Filter", Kind: model.NEKindContentFilter, Enabled: &on,
+				Application: "com.example.agent", ApplicationName: "Example Agent", Providers: []string{"com.example.filter.nwextension"},
+				Organization: "Example Corp", ProfileOrg: "Example Corp", PerAppComplete: true},
+			{Identifier: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE", Name: "Example Proxy", Kind: model.NEKindAppTunnel, Enabled: &on,
+				Providers: []string{"com.example.proxy.nwextension"}, PerApp: []string{"com.example.browser", "com.example.mail"},
+				PerAppListed: true, PerAppComplete: true},
+		},
 	}
 }
+
+var on = true
 
 func testManagement() model.Management {
 	return model.Management{
@@ -688,7 +698,7 @@ func TestTLSBeforeTheNetworkDataArrivedDoesNotDial(t *testing.T) {
 }
 
 func TestTLSInvitationBeforeAndResultsAfter(t *testing.T) {
-	m, _ := opened(t, 100, 30, "2", nil)
+	m, _ := opened(t, 100, 34, "2", nil) // tall enough for every row of testNetwork
 	if v := m.View(); !strings.Contains(v, "press t: one handshake each to 4 public hosts") || strings.Contains(v, "not run") {
 		t.Errorf("before t:\n%s", v)
 	}
