@@ -41,8 +41,8 @@ type appsState struct {
 	seq      int       // the latest list issued; older results are ignored
 	last     time.Time // when the latest list started
 	list     []apps.App
-	err      string          // first line of why the process list could not be read
-	marked   map[string]bool // bundle path -> some agent logged flows for it
+	err      string            // first line of why the process list could not be read
+	marked   map[string]string // bundle path -> its marker (see markApps)
 
 	filter    string
 	filtering bool // keys go to the filter
@@ -60,9 +60,10 @@ type appsState struct {
 
 // appEntry is one application's last exposure, or why it could not be made.
 type appEntry struct {
-	exp model.AppExposure
-	err string
-	at  time.Time
+	exp     model.AppExposure
+	err     string
+	at      time.Time
+	postSeq int // the posture it was made with; an older one is recomputed when selected
 }
 
 // Messages of the Apps view.
@@ -73,10 +74,11 @@ type (
 		err  error
 	}
 	appExposeMsg struct {
-		path string
-		seq  int
-		exp  model.AppExposure
-		err  error
+		path    string
+		seq     int
+		postSeq int
+		exp     model.AppExposure
+		err     error
 	}
 	appTLSMsg struct {
 		path    string
@@ -123,26 +125,45 @@ func (m *Model) onAppsList(msg appsListMsg) {
 		return
 	}
 	m.apps.inflight, m.apps.loaded = false, true
+	// The selection follows its application, not its row, when the list changes.
+	selPath := ""
+	if a, ok := m.selectedApp(); ok {
+		selPath = a.Path
+	}
 	if msg.err != nil {
 		// An unreadable process list is unknown, never "no app".
 		m.apps.list, m.apps.err = nil, firstLine(msg.err.Error())
 	} else {
 		m.apps.list, m.apps.err = msg.list, ""
 	}
+	for i, a := range m.visibleApps() {
+		if a.Path == selPath {
+			m.apps.sel = i
+			break
+		}
+	}
 	m.markApps()
 }
 
-// markApps records which applications some agent logged flows for. Only the fact is
-// kept: the list never shows a flow.
+// markApps records, per application, the list's marker: ● when some agent logged flows
+// for it, ? when that cannot be told (the agents are not read yet, or one agent's flows
+// could not be read), none otherwise. Only the fact is kept: the list never shows a flow.
 func (m *Model) markApps() {
-	m.apps.marked = map[string]bool{}
+	m.apps.marked = map[string]string{}
+	unread := !m.post.loaded
+	for _, st := range m.post.net.Agents {
+		unread = unread || st.Adapter == "" || st.FlowsErr != ""
+	}
 	for _, a := range m.apps.list {
 		t := agents.Target{BundleID: a.BundleID, Name: a.Name, Processes: a.Processes}
 		for _, st := range m.post.net.Agents {
 			if len(agents.FlowsFor(st, t)) > 0 {
-				m.apps.marked[a.Path] = true
+				m.apps.marked[a.Path] = rows.MarkerOn
 				break
 			}
+		}
+		if m.apps.marked[a.Path] == "" && unread {
+			m.apps.marked[a.Path] = rows.MarkerUnknown
 		}
 	}
 }
@@ -155,21 +176,21 @@ func (m *Model) exposeCmd(app apps.App) tea.Cmd {
 		return nil
 	}
 	m.apps.nextSeq++
-	seq, path := m.apps.nextSeq, app.Path
+	seq, path, postSeq := m.apps.nextSeq, app.Path, m.post.seq
 	m.apps.pending[path] = seq
 	ctx, r, bid := m.ctx, m.r, bundleIDOf(m.res)
 	in := apps.Inputs{BundleID: bid, Root: m.opt.Root, UID: m.opt.UID, Network: m.post.net}
 	return func() tea.Msg {
 		ps, err := procs.List(ctx, r)
 		if err != nil {
-			return appExposeMsg{path: path, seq: seq, err: fmt.Errorf("list processes: %w", err)}
+			return appExposeMsg{path: path, seq: seq, postSeq: postSeq, err: fmt.Errorf("list processes: %w", err)}
 		}
 		for _, a := range apps.List(ps, bid) {
 			if a.Path == path {
-				return appExposeMsg{path: path, seq: seq, exp: apps.ExposeApp(ctx, r, a, in)}
+				return appExposeMsg{path: path, seq: seq, postSeq: postSeq, exp: apps.ExposeApp(ctx, r, a, in)}
 			}
 		}
-		return appExposeMsg{path: path, seq: seq, err: fmt.Errorf("%s is no longer running", app.Name)}
+		return appExposeMsg{path: path, seq: seq, postSeq: postSeq, err: fmt.Errorf("%s is no longer running", app.Name)}
 	}
 }
 
@@ -178,7 +199,7 @@ func (m *Model) onExpose(msg appExposeMsg) {
 		return
 	}
 	delete(m.apps.pending, msg.path)
-	e := appEntry{exp: msg.exp, at: m.opt.Now()}
+	e := appEntry{exp: msg.exp, at: m.opt.Now(), postSeq: msg.postSeq}
 	if msg.err != nil {
 		e.err = msg.err.Error()
 	}
@@ -196,8 +217,10 @@ func (m *Model) appTLSCmd() tea.Cmd {
 	path := m.apps.openApp.Path
 	e, ok := m.apps.cache[path]
 	switch {
-	case m.apps.tlsCheck:
+	case m.apps.tlsRunning(path):
 		return nil
+	case m.apps.tlsCheck:
+		return m.setNote("a TLS check is still running for another app")
 	case !m.post.loaded || !ok:
 		return m.setNote("app data is still loading")
 	case e.err != "":
@@ -237,7 +260,7 @@ func (m *Model) appsTick(now time.Time) tea.Cmd {
 	}
 	if !m.apps.open && len(m.apps.pending) == 0 {
 		if a, ok := m.selectedApp(); ok {
-			if _, cached := m.apps.cache[a.Path]; !cached {
+			if e, cached := m.apps.cache[a.Path]; !cached || e.postSeq != m.post.seq {
 				cmds = append(cmds, m.exposeCmd(a))
 			}
 		}
@@ -245,25 +268,32 @@ func (m *Model) appsTick(now time.Time) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// onAppsPosture refreshes the open detail when a new posture arrives: the detail follows
-// the posture cadence and r.
+// onAppsPosture follows a new posture: the markers, and the application shown — the
+// open detail, or the selected application's verdict. The detail follows the posture
+// cadence and r this way; other cached verdicts are recomputed when selected again.
 func (m *Model) onAppsPosture() tea.Cmd {
 	m.markApps()
-	if m.view == viewApps && m.apps.open {
+	if m.view != viewApps {
+		return nil
+	}
+	return m.exposeShown()
+}
+
+// exposeShown recomputes the open application, else the selected one.
+func (m *Model) exposeShown() tea.Cmd {
+	if m.apps.open {
 		return m.exposeCmd(m.apps.openApp)
+	}
+	if a, ok := m.selectedApp(); ok {
+		return m.exposeCmd(a)
 	}
 	return nil
 }
 
-// appsRefresh is r in the Apps view: the posture, the list and the application shown.
+// appsRefresh is r in the Apps view: the posture and the list. The application shown is
+// recomputed when the new posture arrives, so it uses the new agents.
 func (m *Model) appsRefresh() tea.Cmd {
-	cmds := []tea.Cmd{m.postureCmd(), m.appsListCmd()}
-	if m.apps.open {
-		cmds = append(cmds, m.exposeCmd(m.apps.openApp))
-	} else if a, ok := m.selectedApp(); ok {
-		cmds = append(cmds, m.exposeCmd(a))
-	}
-	return tea.Batch(cmds...)
+	return tea.Batch(m.postureCmd(), m.appsListCmd())
 }
 
 // --- keys
@@ -313,7 +343,9 @@ func (m *Model) appsKey(k string) tea.Cmd {
 	case "/":
 		m.apps.filtering = true
 	case "esc":
-		m.apps.filter, m.apps.sel, m.apps.top = "", 0, 0
+		if m.apps.filter != "" {
+			m.apps.filter, m.apps.sel, m.apps.top = "", 0, 0
+		}
 	case "enter":
 		a, ok := m.selectedApp()
 		if !ok {
@@ -375,9 +407,9 @@ func (m Model) appItems() []item {
 	vis := m.visibleApps()
 	out := make([]item, len(vis))
 	for i, a := range vis {
-		marker := ""
-		if m.apps.marked[a.Path] {
-			marker = rows.MarkerOn
+		marker := m.apps.marked[a.Path]
+		if !m.post.loaded {
+			marker = rows.MarkerUnknown
 		}
 		id := a.BundleID
 		if id == "" {

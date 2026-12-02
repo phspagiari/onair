@@ -109,9 +109,13 @@ func groupsOf(ps []procs.Proc, bundleID func(dir string) string) map[string]*gro
 	return groups
 }
 
-// sortGroups orders groups by name, then by directory.
+// sortGroups orders groups by name ignoring case, then by directory.
 func sortGroups(gs []*group) {
 	sort.Slice(gs, func(i, j int) bool {
+		a, b := strings.ToLower(gs[i].name), strings.ToLower(gs[j].name)
+		if a != b {
+			return a < b
+		}
 		if gs[i].name != gs[j].name {
 			return gs[i].name < gs[j].name
 		}

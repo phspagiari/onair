@@ -133,6 +133,10 @@ func (m *Model) setView(v viewID) tea.Cmd {
 	if v == viewApps && !m.apps.loaded && !m.apps.inflight {
 		cmds = append(cmds, m.appsListCmd())
 	}
+	if v == viewApps && m.apps.open {
+		// The detail did not follow the posture while another view was shown.
+		cmds = append(cmds, m.exposeCmd(m.apps.openApp))
+	}
 	return tea.Batch(cmds...)
 }
 

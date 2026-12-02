@@ -397,15 +397,148 @@ func TestAppsTOnlyInTheDetail(t *testing.T) {
 func TestAppsStaleExposureIsIgnored(t *testing.T) {
 	m, _, _, _ := openApps(t, 100, 30)
 	m, first := press(m, tea.KeyMsg{Type: tea.KeyEnter})
-	m, second := press(m, runes("r"))
+	m, _ = press(m, tea.KeyMsg{Type: tea.KeyEsc})
+	m, second := press(m, tea.KeyMsg{Type: tea.KeyEnter})
 	if first == nil || second == nil {
-		t.Fatal("enter and r must each compute the exposure")
+		t.Fatal("each enter must compute the exposure")
 	}
 	staleMsg := first().(appExposeMsg)
-	staleMsg.exp.Name = "stale"
 	m, _ = send(m, staleMsg)
 	if _, ok := m.apps.cache[chatDir]; ok {
 		t.Fatal("an older exposure was kept")
+	}
+	m, _ = send(m, second())
+	if _, ok := m.apps.cache[chatDir]; !ok {
+		t.Fatal("the latest exposure was dropped")
+	}
+}
+
+func TestAppsStaleListIsIgnored(t *testing.T) {
+	m, f, _, _ := openApps(t, 100, 30)
+	old := m.appsListCmdFor(m.apps.seq)
+	m, _ = press(m, runes("r"))
+	f.Responses[runner.Key(procs.PSPath, "-axo", "pid=,comm=")] = runner.FakeResponse{Stdout: []byte("  300 " + notesDir + "/Contents/MacOS/Example Notes\n")}
+	stale := old().(appsListMsg)
+	m, _ = send(m, stale)
+	if got := listNames(m); len(got) != 3 {
+		t.Errorf("a stale list replaced the list: %v", got)
+	}
+}
+
+// The selection follows its app, not its row, when the list changes.
+func TestAppsSelectionFollowsItsAppAcrossARefresh(t *testing.T) {
+	m, f, _, _ := openApps(t, 100, 30)
+	m, _ = press(m, runes("j")) // Example Mail
+	f.Responses[runner.Key(procs.PSPath, "-axo", "pid=,comm=")] = runner.FakeResponse{Stdout: []byte(
+		"  50 /Applications/Aardvark.app/Contents/MacOS/Aardvark\n" + appsPS())}
+	m, _ = send(m, m.appsListCmd()())
+	if a, ok := m.selectedApp(); !ok || a.Path != mailDir {
+		t.Errorf("selected %+v after a new app sorted in front of it", a)
+	}
+}
+
+// A new posture recomputes the selected app's verdict with the new agents.
+func TestAppsNewPostureRecomputesTheSelectedVerdict(t *testing.T) {
+	m, _, _, _ := openApps(t, 100, 30)
+	m = exposeSelected(t, m)
+	n := appsNetwork()
+	n.Agents = []model.AgentState{}
+	m, _ = press(m, runes("r"))
+	m, cmd := send(m, postureMsg{seq: m.post.seq, net: n, mgmt: testManagement()})
+	if cmd == nil {
+		t.Fatal("the new posture did not recompute the selected app")
+	}
+	m, _ = send(m, cmd())
+	for _, it := range m.appItems() {
+		if it.row.Cells[0] == "Example Chat" && (it.row.Cells[2] != "no traffic agent" || it.row.Marker != "") {
+			t.Errorf("Chat after the agent left: %+v", it.row)
+		}
+	}
+}
+
+// Until the agents are read, no row reads as "no flows".
+func TestAppsMarkersUnknownBeforeThePosture(t *testing.T) {
+	m := New(appsFake(), appsResolver(), Options{Now: func() time.Time { return t0 }, Host: "mbp", UID: 501})
+	m, _ = send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	m, _ = press(m, runes("5"))
+	m, _ = send(m, m.appsListCmdFor(m.apps.seq)())
+	for _, it := range m.appItems() {
+		if it.row.Marker != rows.MarkerUnknown {
+			t.Errorf("%s marker = %q before the posture", it.row.Cells[0], it.row.Marker)
+		}
+	}
+	m, _ = send(m, postureMsg{seq: m.post.seq, net: func() model.Network {
+		n := appsNetwork()
+		n.Agents[0].FlowsErr = "flow log: permission denied"
+		return n
+	}()})
+	marks := map[string]string{}
+	for _, it := range m.appItems() {
+		marks[it.row.Cells[0]] = it.row.Marker
+	}
+	if marks["Example Chat"] != rows.MarkerOn || marks["Example Notes"] != rows.MarkerUnknown {
+		t.Errorf("with a flow log unread: %v", marks)
+	}
+}
+
+// Refreshes never connect: only t does.
+func TestAppsRefreshesNeverDial(t *testing.T) {
+	m, _, world, c := openApps(t, 100, 30)
+	m = exposeSelected(t, m)
+	m = openDetail(t, m)
+	m, cmd := press(m, runes("r"))
+	if cmd == nil {
+		t.Fatal("r returned nothing")
+	}
+	m, cmd = send(m, postureMsg{seq: m.post.seq, net: appsNetwork(), mgmt: testManagement()})
+	m, _ = send(m, cmd())
+	c.now = c.now.Add(2 * postureEvery)
+	m.postureTick(c.now)
+	_ = m.appsTick(c.now)
+	if world.chain.calls() != 0 {
+		t.Errorf("a refresh dialled %d times", world.chain.calls())
+	}
+}
+
+// A TLS result lands on the app it was run for, even when another app is open by then.
+func TestAppsTLSResultLandsOnItsOwnApp(t *testing.T) {
+	m, _, _, _ := openApps(t, 100, 30)
+	m = openDetail(t, m)
+	m, cmd := press(m, runes("t"))
+	m, _ = press(m, tea.KeyMsg{Type: tea.KeyEsc})
+	m, _ = press(m, runes("j"))
+	m = openDetail(t, m) // Example Mail
+	m, _ = press(m, runes("t"))
+	if !strings.Contains(m.note, "another app") || m.apps.tlsPath != chatDir {
+		t.Errorf("t on another app while a check runs: note %q, running for %q", m.note, m.apps.tlsPath)
+	}
+	m, _ = send(m, cmd())
+	if m.apps.cache[chatDir].exp.TLSCheckedAt == nil || m.apps.cache[mailDir].exp.TLSCheckedAt != nil {
+		t.Error("the TLS result landed on the wrong app")
+	}
+}
+
+// Leaving Example Mail's detail for Chat's while Mail's refresh is in flight never shows
+// Mail's flows in Chat's frames, nor Chat's in the list.
+func TestAppsSwitchingDetailsWhileAnExposureIsPending(t *testing.T) {
+	m, _, _, _ := openApps(t, 100, 30)
+	m, _ = press(m, runes("j"))
+	m = openDetail(t, m) // Mail: its own flows may show here
+	m, _ = press(m, runes("r"))
+	m, refresh := send(m, postureMsg{seq: m.post.seq, net: appsNetwork(), mgmt: testManagement()})
+	m, _ = press(m, tea.KeyMsg{Type: tea.KeyEsc})
+	m, _ = press(m, runes("k"))
+	m = openDetail(t, m)      // Chat
+	m, _ = send(m, refresh()) // Mail's late result
+	for range 30 {
+		if v := m.View(); strings.Contains(v, "secret-mail") {
+			t.Fatalf("Chat's detail shows Mail's flows:\n%s", v)
+		}
+		m, _ = press(m, runes("j"))
+	}
+	m, _ = press(m, tea.KeyMsg{Type: tea.KeyEsc})
+	if v := m.View(); strings.Contains(v, "secret-mail") || strings.Contains(v, "chat.example.com") {
+		t.Errorf("the list shows a flow:\n%s", v)
 	}
 }
 

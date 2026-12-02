@@ -90,3 +90,13 @@ func TestExposeAppMatchesExpose(t *testing.T) {
 		t.Errorf("ExposeApp = %+v\nExpose    = %+v", got, want)
 	}
 }
+
+func TestListSortsIgnoringCase(t *testing.T) {
+	ps := []procs.Proc{
+		{PID: 1, Exe: "/Applications/Zed.app/Contents/MacOS/Zed"},
+		{PID: 2, Exe: "/Applications/iExample.app/Contents/MacOS/iExample"},
+	}
+	if got := List(ps, nil); got[0].Name != "iExample" {
+		t.Errorf("order = %s, %s", got[0].Name, got[1].Name)
+	}
+}

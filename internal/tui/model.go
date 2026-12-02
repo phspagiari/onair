@@ -151,7 +151,7 @@ func newModel(parent context.Context, r runner.Runner, res *procs.Resolver, opt 
 		sensorErrs:     map[string]string{},
 		pidMap:         map[string][]int{},
 		viaMap:         map[holdKey]viaInfo{},
-		apps:           appsState{cache: map[string]appEntry{}, pending: map[string]int{}, marked: map[string]bool{}},
+		apps:           appsState{cache: map[string]appEntry{}, pending: map[string]int{}, marked: map[string]string{}},
 		loadingHistory: true,
 		state:          model.SensorState{Active: []model.Hold{}, History: []model.Interval{}},
 	}

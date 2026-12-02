@@ -319,7 +319,8 @@ while it is open and on `r`, and a slow refresh never blocks a key.
 Press `t` in the Network view, or run `onair status --tls`. onair opens one TLS connection to each
 of four fixed public hosts (`www.google.com`, `github.com`, `www.apple.com`, `www.wikipedia.org`,
 port 443), reads the certificate chain each presents, sends no request, and closes. It then checks
-each chain against the certificate authorities in the System keychain.
+each chain against the certificate authorities in the System keychain. In the Apps view, `t` in an app's detail checks that
+app's five busiest hosts instead (see [Apps](#apps-5)).
 
 - `LOCAL CA <name>`: a certificate in the presented chain was issued by `<name>`, a CA in the
   System keychain. A TLS-inspecting proxy, a content filter or a debugging proxy produces this;

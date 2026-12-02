@@ -260,7 +260,8 @@ func flowRow(f model.AppFlowSummary, loc *time.Location) Row {
 
 // AppVerdict is the short verdict of one application across every traffic agent, for a
 // one-line summary: "no traffic agent", "unknown" when agents could not be detected, the
-// verdict every agent agrees on, or "<agent> <verdict>" for each, joined by " · ".
+// verdict every agent agrees on, or "<agent> <verdict>" for each, joined by " · ";
+// " (detection incomplete)" follows when a detection source could not be read.
 func AppVerdict(e model.AppExposure) string {
 	if len(e.Agents) == 0 {
 		if e.AgentsErr != "" {
@@ -272,12 +273,19 @@ func AppVerdict(e model.AppExposure) string {
 	for _, v := range e.Agents[1:] {
 		same = same && v.Verdict == e.Agents[0].Verdict
 	}
+	var s string
 	if same {
-		return format.Clean(e.Agents[0].Verdict)
+		s = e.Agents[0].Verdict
+	} else {
+		parts := make([]string, len(e.Agents))
+		for i, v := range e.Agents {
+			parts[i] = v.Agent + " " + v.Verdict
+		}
+		s = strings.Join(parts, " · ")
 	}
-	parts := make([]string, len(e.Agents))
-	for i, v := range e.Agents {
-		parts[i] = v.Agent + " " + v.Verdict
+	if e.AgentsErr != "" {
+		// Another agent may be there that could not be detected.
+		s += " (detection incomplete)"
 	}
-	return format.Clean(strings.Join(parts, " · "))
+	return format.Clean(s)
 }

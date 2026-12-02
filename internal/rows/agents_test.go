@@ -58,6 +58,8 @@ func TestAppVerdict(t *testing.T) {
 		{"all agree", model.AppExposure{Agents: []model.AppAgentVerdict{v("A", model.VerdictBypassed), v("B", model.VerdictBypassed)}}, model.VerdictBypassed},
 		{"differ", model.AppExposure{Agents: []model.AppAgentVerdict{v("A", model.VerdictSteered), v("B", model.VerdictUnknown)}},
 			"A steered · B unknown"},
+		{"partial detection", model.AppExposure{AgentsErr: "system extensions: exit 1", Agents: []model.AppAgentVerdict{v("A", model.VerdictSteered)}},
+			"steered (detection incomplete)"},
 		{"hostile name", model.AppExposure{Agents: []model.AppAgentVerdict{v("A\x1b[31m", model.VerdictSteered), v("B", model.VerdictUnknown)}},
 			"A [31m steered · B unknown"},
 	} {
