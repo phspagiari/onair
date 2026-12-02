@@ -15,6 +15,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/phspagiari/onair/internal/agents/source"
 	"github.com/phspagiari/onair/internal/collect"
 	"github.com/phspagiari/onair/internal/format"
 	"github.com/phspagiari/onair/internal/network"
@@ -27,6 +28,7 @@ import (
 const usage = `Usage:
   onair [--backfill <duration>]                          live full-screen view
   onair status [--json] [--tls] [--backfill <duration>]  print one snapshot and exit
+               [--app <name|bundle id>] [--tls-host <host>]...
   onair --version | version                              print the version and exit
 
 Flags:
@@ -37,6 +39,13 @@ Flags:
                          the certificate chain each presents comes from a CA in the
                          System keychain. The only network connection onair makes;
                          without it nothing connects anywhere.
+  --tls-host <host>      status only: run the TLS check against this host (port 443)
+                         instead of the four; repeatable, at most 10. Implies --tls.
+  --app <name|bundle id> status only: add an APP section (an "app" object with --json)
+                         saying what can see one running application's traffic: its
+                         sockets, the network configurations that name it, and each
+                         traffic agent's verdict with the app's own flows. With --tls
+                         the check uses the app's five busiest hosts, if any.
 `
 
 // usageHint follows the usage text on bad usage only; -h prints the usage alone.
@@ -86,6 +95,9 @@ type env struct {
 	// readFile and readDir read the browsers' permission files and the managed-preferences directory.
 	readFile func(string) ([]byte, error)
 	readDir  func(string) ([]os.DirEntry, error)
+	// readTail reads the end of a traffic agent's log, bounded in bytes.
+	readTail source.ReadTail
+	uid      int // os.Getuid(), to tell which of an app's processes lsof cannot see
 	// chain dials one host for `status --tls`; it is never called without that flag.
 	chain network.ChainFunc
 	// tui launches the live view; tests replace it so no real program starts.
@@ -104,6 +116,7 @@ func main() {
 	e := env{
 		runner: runner.Exec{}, now: time.Now, host: host, root: os.Geteuid() == 0,
 		home: home, readFile: os.ReadFile, readDir: os.ReadDir,
+		readTail: source.TailFile, uid: os.Getuid(),
 		chain: network.DialChain,
 		tui:   tui.Run,
 	}
@@ -199,11 +212,31 @@ func runStatus(args []string, e env, stdout, stderr io.Writer) int {
 	asJSON := fs.Bool("json", false, "print the snapshot as JSON")
 	tls := fs.Bool("tls", false, "check which CA signs the chains of four public hosts")
 	backfill := fs.Duration("backfill", defaultBackfill, "how far back to read the sensor log")
+	app := fs.String("app", "", "show what can see one running application's traffic")
+	var tlsHosts []string
+	fs.Func("tls-host", "run the TLS check against this host instead of the four", func(h string) error {
+		tlsHosts = append(tlsHosts, h)
+		return nil
+	})
 	if code, done := parseFlags(fs, args, backfill, stdout, stderr); done {
 		return code
 	}
+	appSet := false
+	fs.Visit(func(f *flag.Flag) { appSet = appSet || f.Name == "app" })
+	if appSet && strings.TrimSpace(*app) == "" {
+		fmt.Fprintf(stderr, "onair: --app needs an application name or bundle id\n%s", usage+usageHint)
+		return 2
+	}
+	if len(tlsHosts) > 0 {
+		hosts, err := network.TLSHostList(tlsHosts)
+		if err != nil {
+			fmt.Fprintf(stderr, "onair: --tls-host: %s\n%s", errText(err), usage+usageHint)
+			return 2
+		}
+		tlsHosts, *tls = hosts, true
+	}
 
-	snap := collect.Snapshot(context.Background(), e.runner, procs.NewResolver(), collect.Options{
+	opt := collect.Options{
 		Backfill: *backfill,
 		Now:      e.now,
 		Host:     e.host,
@@ -213,12 +246,30 @@ func runStatus(args []string, e env, stdout, stderr io.Writer) int {
 		ReadDir:  e.readDir,
 		TLS:      *tls,
 		Chain:    e.chain,
-	})
+		ReadTail: e.readTail,
+		TLSHosts: tlsHosts,
+		UID:      e.uid,
+	}
+	ctx := context.Background()
 	var err error
-	if *asJSON {
-		err = status.JSON(stdout, snap)
+	if *app == "" {
+		snap := collect.Snapshot(ctx, e.runner, procs.NewResolver(), opt)
+		if *asJSON {
+			err = status.JSON(stdout, snap)
+		} else {
+			err = status.Text(stdout, snap, snap.TakenAt)
+		}
 	} else {
-		err = status.Text(stdout, snap, snap.TakenAt)
+		snap, exposure, appErr := collect.SnapshotApp(ctx, e.runner, procs.NewResolver(), opt, *app)
+		if appErr != nil {
+			fmt.Fprintf(stderr, "onair: %s\n", errText(appErr))
+			return 1
+		}
+		if *asJSON {
+			err = status.JSONApp(stdout, snap, exposure)
+		} else {
+			err = status.TextApp(stdout, snap, exposure, snap.TakenAt)
+		}
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "onair: write status: %s\n", errText(err))

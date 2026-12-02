@@ -703,7 +703,7 @@ func TestJSONKeySetsAreUnchanged(t *testing.T) {
 	}{
 		{"top level", top, []string{"taken_at", "host", "sensors", "services", "listeners", "listeners_complete", "listeners_error", "network", "management"}},
 		{"management", sub("management"), []string{"enrollment", "profiles", "profiles_error", "managed_domains", "managed_domains_error", "extensions", "extensions_error", "browser_extensions", "browser_profile_errors", "browsers"}},
-		{"network", sub("network"), []string{"proxy", "vpns", "vpns_error", "extensions", "extensions_error", "managed_payloads", "managed_payloads_error", "cas", "cas_error", "dns", "dns_error", "routes", "routes_error", "tunnels", "tunnels_error", "firewall", "firewall_detail", "firewall_error", "tls", "tls_checked_at", "configurations", "configurations_error"}},
+		{"network", sub("network"), []string{"proxy", "vpns", "vpns_error", "extensions", "extensions_error", "managed_payloads", "managed_payloads_error", "cas", "cas_error", "dns", "dns_error", "routes", "routes_error", "tunnels", "tunnels_error", "firewall", "firewall_detail", "firewall_error", "tls", "tls_checked_at", "configurations", "configurations_error", "agents"}},
 	}
 	for _, c := range cases {
 		want := slices.Clone(c.want)

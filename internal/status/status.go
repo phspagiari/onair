@@ -33,6 +33,16 @@ func clean(s string) string { return format.Clean(s) }
 // Values are cleaned where they enter a line, and the finished text is cleaned once
 // more line by line as a backstop, so nothing a terminal would act on can reach w.
 func Text(w io.Writer, s model.Snapshot, now time.Time) error {
+	return writeText(w, s, nil, now)
+}
+
+// TextApp is Text followed by the APP section for one application: the only place its
+// flows, aggregated, are printed.
+func TextApp(w io.Writer, s model.Snapshot, a model.AppExposure, now time.Time) error {
+	return writeText(w, s, &a, now)
+}
+
+func writeText(w io.Writer, s model.Snapshot, app *model.AppExposure, now time.Time) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "onair · %s · %s\n", clean(s.Host), s.TakenAt.Format("2006-01-02 15:04:05"))
 
@@ -58,6 +68,11 @@ func Text(w io.Writer, s model.Snapshot, now time.Time) error {
 	b.WriteString("\nBROWSER\n")
 	writeBrowser(&b, s)
 
+	if app != nil {
+		b.WriteString("\nAPP\n")
+		writeApp(&b, *app, s.TakenAt.Location())
+	}
+
 	_, err := io.WriteString(w, cleanLines(b.String()))
 	return err
 }
@@ -76,11 +91,24 @@ func cleanLines(text string) string {
 // and DEL and the C1 controls (U+007F to U+009F, which it would write raw and some
 // terminals act on) are escaped here, so the decoded values are unchanged.
 func JSON(w io.Writer, s model.Snapshot) error {
+	return encode(w, s)
+}
+
+// JSONApp is JSON with one more top-level key, "app": the application's exposure. Its
+// flows are the only ones the JSON ever holds, aggregated and without addresses.
+func JSONApp(w io.Writer, s model.Snapshot, a model.AppExposure) error {
+	return encode(w, struct {
+		model.Snapshot
+		App model.AppExposure `json:"app"`
+	}{s, a})
+}
+
+func encode(w io.Writer, v any) error {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(s); err != nil {
+	if err := enc.Encode(v); err != nil {
 		return err
 	}
 	out := buf.Bytes()
@@ -215,6 +243,28 @@ func writeNetwork(b *strings.Builder, s model.Snapshot) {
 					cells[len(cells)-1] += " (use --tls)"
 				}
 				if i > 0 { // the hosts are one table, whatever their names
+					group = sec.Title
+				}
+			}
+			lines = append(lines, line{r.Marker, cells, group})
+		}
+	}
+	writeBlock(b, lines)
+}
+
+// writeApp prints rows.App under one heading. As in NETWORK, the TLS rows say how to
+// run the check when it has not run.
+func writeApp(b *strings.Builder, a model.AppExposure, loc *time.Location) {
+	var lines []line
+	for _, sec := range rows.App(a, loc) {
+		for i, r := range sec.Rows {
+			cells := slices.Clone(r.Cells)
+			group := cells[0]
+			if sec.Title == rows.TitleTLS {
+				if a.TLSCheckedAt == nil {
+					cells[len(cells)-1] += " (use --tls)"
+				}
+				if i > 0 {
 					group = sec.Title
 				}
 			}
