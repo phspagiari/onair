@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/phspagiari/onair/internal/browser"
+	"github.com/phspagiari/onair/internal/browserext"
 	"github.com/phspagiari/onair/internal/format"
 	"github.com/phspagiari/onair/internal/listeners"
 	"github.com/phspagiari/onair/internal/management"
@@ -120,7 +121,8 @@ type PostureInput struct {
 }
 
 // Posture runs sysext.List once, then management.Collect and network.Collect, which
-// share its result and the profiles. The certificates are the raw System-keychain CAs
+// share its result and the profiles, and browserext.Collect for the Management view's
+// browser extensions and policy. The certificates are the raw System-keychain CAs
 // the TLS check compares chains against.
 func Posture(ctx context.Context, r runner.Runner, in PostureInput) (model.Network, model.Management, []*x509.Certificate) {
 	readDir := in.ReadDir
@@ -129,6 +131,7 @@ func Posture(ctx context.Context, r runner.Runner, in PostureInput) (model.Netwo
 	}
 	exts, extsErr := sysext.List(ctx, r)
 	mgmt, profiles, profilesErr := management.Collect(ctx, r, readDir, exts, extsErr)
+	mgmt.BrowserExtensions, mgmt.BrowserProfileErrs, mgmt.Browsers = browserext.Collect(in.Home, in.ReadFile)
 	net, certs := network.Collect(ctx, r, exts, extsErr, profiles, profilesErr)
 	return net, mgmt, certs
 }
