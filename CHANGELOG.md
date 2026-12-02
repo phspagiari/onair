@@ -43,11 +43,7 @@ The initial feature set. It becomes 0.1.0 when the first tag is pushed.
   read the sensor log.
 - **`onair --version`**, and release binaries for macOS on Apple silicon and
   Intel with a `checksums.txt`.
-- **Network Extension configurations.** The Network view shows each content
-  filter, app tunnel and DNS proxy configuration (enabled or not, provider,
-  profile, owning app, per-app list) and gives each network extension its
-  role. `status --json` lists them, and the VPN configurations, under
-  `network.configurations`.
+- **Network Extension configurations.** Content filter, app tunnel and DNS proxy rows, extension roles and `network.configurations` in `status --json`.
 - Read-only by construction: it never kills a process or changes a setting, it
   needs no `sudo`, it runs external commands only by absolute path through one
   runner, and every test fixture is synthetic.

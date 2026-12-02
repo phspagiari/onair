@@ -73,9 +73,12 @@ run by absolute path, and a few local files.
   identifier, the kind, whether it is enabled, the provider and owning bundle
   ids, the filter's organisation and socket and packet flags, whether a
   tunnel includes all networks, the profile organisation and identifier, the
-  per-app and exception lists and the excluded domains). It never
-  reads, copies or prints those credentials: they do not reach the model,
-  the rows, the JSON or an error message.
+  per-app and exception lists and the excluded domains). The plist decoder
+  loads the whole file into memory, but nothing outside the allowlist is
+  copied out of the parser: the credentials do not reach the model, the
+  rows, the JSON or an error message. A store corrupted so that an
+  allowlisted field points at another string would show that string; only
+  root can write the file.
 
 **What it executes, and what it never does.** The one other program it starts
 is `/usr/bin/pbcopy`, when you press `c` to copy the command that would turn a
