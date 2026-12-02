@@ -78,7 +78,9 @@ tool, and needs an issue first.
   that exceeds its timeout.
 - **No network connection except the TLS check.** That check runs only when
   the user presses `t` in the Network view or passes `status --tls`; it makes
-  one TLS handshake to each of four fixed public hosts and sends no request.
+  one TLS handshake to each host it is given, on port 443, and sends no request.
+  The hosts are four fixed public ones, or the ones chosen with `--tls-host` or
+  `--app`. `network.DialChain` is the one function that opens a connection.
   Nothing else opens a socket.
 - **Unknown, never guessed.** A source that cannot be read renders as
   `unknown`, with its error. A failed command never shows up as "off",
@@ -121,11 +123,54 @@ shape, change every value. In short, per source:
   `corp.example.com` style names.
 - **Listeners and processes.** `lsof -F pcLPtn` field output and `ps` output,
   with invented command names and paths under `/Applications/Example.app`.
+- **One app's sockets** (`internal/apps/testdata`). `lsof -F pcPtnT` field
+  output for invented pids, with documentation addresses.
+- **Traffic-agent files** (`internal/agents/<id>/testdata`). The agent's policy
+  files and the tail of its log, written by hand from invented names:
+  `Example Agent`, `chat.example.com`, processes such as `exampleapp`, and
+  documentation addresses. Include a line no template matches, so a test proves it
+  is ignored.
 - **Certificates** are generated inside the test with `crypto/x509` and a
   throwaway key, never read from a keychain and never checked in as a PEM.
 
 Where a format is private to macOS and can change in any release, say which
 macOS version you wrote the fixture against, in the test.
+
+## Adding a traffic-agent adapter
+
+A traffic agent is software that steers or inspects traffic: a secure web
+gateway client, a content filter, a VPN. onair detects one from the Network
+Extension configurations and system extensions it already reads, and an adapter
+reads that agent's own policy and recent flows. No vendor is special. The first
+adapter exists because its format was verified first, and an agent without an
+adapter is shown as present with its policy not read.
+
+1. Create the package `internal/agents/<id>`, where `<id>` is a short lowercase
+   name for the product. Look at `internal/agents/netskope` for the shape.
+2. Implement `agents.Adapter`: `ID()` returns `<id>`, `Product()` the display
+   name, `Matches(bundleID)` says whether a detected bundle id is this agent's,
+   and `Read(source.Inputs)` returns a `model.AgentState`.
+3. Declare every path as an absolute constant in the package. Do not build one from
+   input, look one up on `PATH` or expand `~`.
+4. Read only through `source.Inputs`: `ReadFile` for a policy file, `ReadTail` for a log.
+   An adapter reads files and runs no command, so it does not import `os/exec`.
+5. Bound every read in bytes. A log is read from its tail, with a constant for how
+   much, and `source.Bound` guards against a reader that returns more.
+6. Keep parsers pure: bytes in, rows or an error out. Drop every IP address at
+   parse time, so a flow holds a host name or nothing. Report a format you cannot
+   read as an error or `unknown` with a reason, never a guess.
+7. Add one line to `agents.Registry`. Leave the verdict logic alone: it lives in
+   `internal/agents` so every agent is judged by the same rules.
+8. Write synthetic fixtures under `testdata/` in the package, with invented names,
+   and tests that cover each line template, a line that matches none, and the byte
+   bound.
+9. Document each format in [SECURITY.md](SECURITY.md) (the new paths, in the same
+   change) and in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), as verified or
+   unverified, with the macOS and product version you checked it on.
+10. Keep the vendor's name inside its own package. In Go code, the registry line
+    is the only place outside it that names the product.
+
+`grep -rn '"os/exec"' internal | grep -v internal/runner` must print nothing.
 
 ## What you paste into an issue is sensitive
 
@@ -152,11 +197,11 @@ network: report an unreadable keychain as unknown
 | Area | Covers |
 |---|---|
 | `sensors` | The unified-log reader, the reducer, sharing services, listeners, processes |
-| `network` | The Network view's inventory and the TLS check |
+| `network` | The Network view's inventory, traffic agents and the TLS check |
 | `management` | MDM enrollment, profiles, managed preferences, security extensions |
 | `browser` | Site and browser-instance attribution |
 | `tui` | The live view, its keys and its layout |
-| `status` | `onair status` and its JSON |
+| `status` | `onair status`, its JSON and the APP section |
 | `docs` | Anything under `docs/` |
 | `ci` | Workflows, Dependabot, the Makefile |
 | `community` | This file, `SECURITY.md`, issue and pull request templates |

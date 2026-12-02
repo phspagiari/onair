@@ -19,7 +19,7 @@ flowchart LR
     subgraph OS["macOS (as your user, no sudo)"]
         log["/usr/bin/log"]
         cmds["ps · lsof · launchctl · system_profiler<br/>scutil · netstat · ifconfig · socketfilterfw<br/>security · profiles · systemextensionsctl"]
-        files["Info.plist · Managed Preferences names<br/>browser Local State / Preferences<br/>Secure Preferences · managed browser policy"]
+        files["Info.plist · Managed Preferences names<br/>browser Local State / Preferences<br/>Secure Preferences · managed browser policy<br/>traffic-agent policy files · log tail"]
     end
     runner["internal/runner<br/>Runner (Exec · Fake)"]
     log --> runner
@@ -28,11 +28,12 @@ flowchart LR
     procs["internal/procs<br/>bundle id → PIDs"]
     browser["internal/browser<br/>holder · site"]
     others["internal/listeners · services<br/>sysext · management · network"]
-    runner --> sensors & procs & browser & others
-    files --> procs & browser & others
+    agents["internal/agents · apps<br/>traffic agents · one app"]
+    runner --> sensors & procs & browser & others & agents
+    files --> procs & browser & others & agents
     collect["internal/collect<br/>model.Snapshot"]
-    sensors & procs & browser & others --> collect
-    rows["internal/rows<br/>Network · Device · Browser rows"]
+    sensors & procs & browser & others & agents --> collect
+    rows["internal/rows<br/>Network · Device · Browser · APP rows"]
     collect --> rows
     status["internal/status<br/>text · JSON"]
     tui["internal/tui<br/>Live · Network · Device · Browser"]
@@ -53,10 +54,14 @@ flowchart LR
 | `internal/services` | Remote Login, Screen Sharing, File Sharing, Remote Apple Events, Bluetooth, AirPlay Receiver |
 | `internal/sysext` | System extensions, from `systemextensionsctl list` |
 | `internal/management` | MDM enrollment, configuration profiles, managed preference domains |
-| `internal/network` | Proxy, VPN, DNS, routes, tunnels, firewall, extra CAs, managed payloads, and the TLS check |
+| `internal/network` | Proxy, VPN, DNS, routes, tunnels, firewall, extra CAs, managed payloads, and the TLS check, including which hosts it may be given |
+| `internal/agents` | Traffic-agent detection, the vendor-neutral `Adapter` interface, the registry, and the verdict logic |
+| `internal/agents/source` | The file seams an adapter reads through: `ReadFile` and a bounded `ReadTail` |
+| `internal/agents/<id>` | One adapter per agent product, files only; the first is `internal/agents/netskope` |
+| `internal/apps` | One running application: its processes, its sockets, and what each configuration and agent does with it |
 | `internal/collect` | Runs every collector once and assembles a `model.Snapshot` |
-| `internal/rows` | The Network, Device and Browser rows, with all of their wording |
-| `internal/status` | `onair status` as text or JSON |
+| `internal/rows` | The Network, Device, Browser and APP rows, with all of their wording |
+| `internal/status` | `onair status` as text or JSON, with the APP section when `--app` is given |
 | `internal/tui` | The live view: a Bubble Tea model over the same collectors |
 | `internal/model` | Shared types; no logic beyond kind labels |
 | `internal/format` | Durations and the "to drop" strings |
@@ -109,6 +114,11 @@ view renders as `unknown`. None of them guesses.
 | Browser extension names | none (file read) of the extension's `manifest.json` and `_locales/<locale>/messages.json` | Only when the name is missing or `__MSG_key__`; a relative `path` stays under the profile's `Extensions` directory and the locale is a plain token; falls back to the extension id |
 | Browser policy | none (file read) of `/Library/Managed Preferences/<domain>.plist` and `/Library/Managed Preferences/<user>/<domain>.plist`, for Chrome, Edge and Brave | `ExtensionInstallForcelist`, `ExtensionSettings` (`installation_mode` of `force_installed` or `normal_installed`) and the presence of `CloudManagementEnrollmentToken`, whose value is never copied out of the decoder. A missing file is no policy |
 | Network Extension configurations | none: the file `/Library/Preferences/com.apple.networkextension.plist`, read through the `ReadFile` seam in `collect.Posture` | `internal/neconfig` decodes the `NSKeyedArchiver` plist by an allowlist of fields; credentials stored beside them are never copied out of the parser. It feeds the IN THE PATH rows `Content filter`, `App tunnel` and `DNS proxy`, the role on `Network ext` rows, and `network.configurations` in `status --json`. A missing file is an empty list; an unreadable or unrecognised one is unknown |
+| Traffic agents | none: detected from the `Providers` of the content filter, app tunnel and VPN configurations above, and from system extensions that are enabled or active in the traffic path | One agent per adapter whose `Matches` accepts a detected bundle id; every other bundle id is an agent of its own, with `policy not read (no adapter)`. They feed the `Traffic agent` rows in NETWORK and `network.agents` in `status --json`. See [Traffic agents and the verdict](#traffic-agents-and-the-verdict) |
+| Agent policy files | none (file read) through `source.Inputs.ReadFile`, at absolute paths the adapter declares. The first adapter: `/Library/Application Support/Netskope/STAgent/data/nssteering.json`, `nsbypass.json` and `nsexception.json` | `traffic_mode` (only `"web"` is verified; any other value is `unknown`), the steering configuration name, the per-app rules (`mode` `bypass` or `tunnel`, anything else kept as `unknown`), and the exception list as counts and host patterns only. Each file fails on its own. Verified on one Mac in December 2026 |
+| Agent log tail | none (file read) through `source.Inputs.ReadTail`. The first adapter: the last 4 MiB of each of `/Library/Logs/Netskope/nsdebuglog.log` and `nsdebuglog.1.log` | Five line templates (steered, bypassed app, exception host, private address, and the flow-open line that carries a signing id). Anything else is ignored; a tail with lines but no match is `log format not recognised`. Every IP is dropped while parsing. Verified on one Mac in December 2026 |
+| App sockets | `lsof -nP -a -p <pids> -i -F pcPtnT`, only with `--app` | Field output; one row per internet socket: protocol, local and remote address, state, pid. Exit 1 with no output is no sockets. Without root, only the user's own processes are visible |
+| Process owners | `ps -o pid=,uid= -p <pids>`, only with `--app` and not as root | A pid and a uid per line; a process owned by another user is left out of the `lsof` query and the reason is shown, so it is never read as "no sockets" |
 
 The traffic-path filter keeps every `network_extension`, and any other system
 extension whose name or bundle id contains `proxy`, `vpn`, `filter`, `tunnel`
@@ -122,7 +132,7 @@ or blanks the others:
 
 | Timeout | Commands |
 |---|---|
-| 5 s | `ps` (both uses), `lsof`, `launchctl print`, `systemextensionsctl list`, `profiles status -type enrollment`, `scutil`, `netstat`, `ifconfig`, `socketfilterfw`, `pbcopy`, and each TLS dial |
+| 5 s | `ps` (every use), `lsof` (both uses), `launchctl print`, `systemextensionsctl list`, `profiles status -type enrollment`, `scutil`, `netstat`, `ifconfig`, `socketfilterfw`, `pbcopy`, and each TLS dial |
 | 10 s | `security find-certificate` (the System keychain) |
 | 15 s | `system_profiler SPBluetoothDataType` |
 | 20 s | `system_profiler SPConfigurationProfileDataType` |
@@ -309,6 +319,77 @@ incomplete list.
 `collect.RunTLSCheck` is the single entry point: the `t` key and
 `status --tls` both go through it.
 
+The hosts are the four fixed ones unless the caller gives others, and a caller
+gives them through `network.TLSHostList` (the hosts from `--tls-host`: between
+one and ten, each a DNS name or an IP address, no scheme, port, path, bracket or
+space, lowercased and de-duplicated) or `network.AppTLSHosts` (the hosts an agent
+logged for the selected app, the first five valid ones, most flows first). The
+second skips an invalid host instead of failing, because a host read from a log is
+untrusted. The port is always 443. `--tls-host` overrides the app's hosts when
+both are given. Neither function opens anything: they only decide what
+`DialChain` is asked to dial.
+
+## Traffic agents and the verdict
+
+`internal/apps` answers one question for one running application: what can see
+its traffic. `onair status --app <name|bundle id>` builds the answer; the
+snapshot is otherwise unchanged apart from the `Traffic agent` rows.
+
+**The app.** `apps.Resolve` groups every process by the outermost `.app`
+bundle its executable sits in, so helpers and `PlugIns/*.appex` join the app,
+and matches the query, ignoring case, against the bundle id, the `.app` name or
+a process basename. No match is an error. Several matches are an error that
+lists each candidate; onair never picks one.
+
+**Sockets.** `apps.Sockets` runs one `lsof` for the app's pids and parses the
+field output. Without root it first asks `ps` who owns each process and leaves
+out those it cannot see, with the reason. An app whose processes all belong to
+another user has unknown sockets, not none.
+
+**Configurations.** Each Network Extension configuration is related to the app:
+`listed`, `not listed`, `excluded`, `no per-app list` or `unknown`. A
+configuration that could not be read, a DNS proxy (its per-app list is not read)
+and an app without a bundle id are `unknown`.
+
+**Agents and adapters.** `agents.Detect` collects the providers of content
+filter, app tunnel and VPN configurations and the enabled or active
+network-path system extensions. Each bundle id an adapter's `Matches` accepts
+belongs to that adapter, which reads the agent's policy and log through
+`source.Inputs`. An adapter is a package `internal/agents/<id>`; the registry,
+`agents.Registry`, has one line per adapter. The first adapter is for the
+Netskope Client. An adapter returns a generic `model.AgentState`: a scope
+(`web`, `all` or `unknown`), the per-app rules, an exception count, the
+policy name and the recent flows. It contains no verdict, so every agent is
+judged by the same code.
+
+**The verdict.** `agents.Verdict` takes the agent's state, the app, and the app's
+sockets, and decides in this order:
+
+1. A per-app rule for the app's process, name or bundle id: that rule's action.
+2. Else the app's own flows in the log: all steered is `steered`, all bypassed
+   (an exception host counts as bypassed) is `bypassed`, a mix is `partly steered`.
+3. Else, when the scope is `web` and every connected socket of the app is on a port
+   other than 80 and 443: `not steered (outside web scope)`.
+4. Else `unknown`.
+
+With a `web` scope, each connected socket on another port also adds a note,
+`port N is outside the agent's web scope`. An agent without an adapter is
+`unknown`, and a source that could not be read says why. Steering is not
+decryption: the verdict never claims it, and only the TLS check shows a
+re-signed chain.
+
+**Flows.** A flow is the agent's record of one connection: process, host,
+port, decision and time. `AgentState.Flows` is tagged `json:"-"`, so it never
+reaches `status --json`, and the rows for NETWORK never read it. Only
+`rows.App` shows flows, and only the selected app's, found by lowercased
+process name or by the signing id of an app's own helpers, aggregated per
+host, port and decision with a count and the first and last time (at most 15
+rows; the rest are counted). An adapter drops every IP while it parses a log,
+so a flow whose host was an address has an empty host and shows as
+`(address only)`.
+
+**Adding an adapter** is described in [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-traffic-agent-adapter).
+
 ## Display safety
 
 Many of the strings onair shows were chosen by someone else: an application's name,
@@ -389,6 +470,14 @@ These are the only signals onair sends.
     and it could name a bystander instance.
   - *Rejected: listing browser tabs to confirm the site.* It needs a macOS
     Automation permission prompt.
+- **Agents are adapters, and the verdict is not.**
+  - *Rejected: one reader per vendor that decides for itself.* Each would
+    word its answer differently, and a vendor would be special in the code.
+    The adapter only reports what the agent's files say; one function turns
+    that into a verdict.
+  - *Rejected: reading an agent's log whole.* Logs run to megabytes and describe
+    every app on the Mac. The adapter reads a bounded tail, and only the
+    selected app's flows leave the parser.
 - **Synthetic fixtures only.**
   - *Rejected: committing real command output.* Profile dumps, keychain
     certificates, process lists and browser files describe a specific machine,
@@ -409,6 +498,14 @@ These are the only signals onair sends.
   many short intervals.
 - The TLS check shows what onair's own process sees; a per-app proxy can treat
   a browser differently.
+- Only an agent with an adapter has its policy read. Any other is listed as
+  present, with its policy not read.
+- Agent flows are only what the log tail still holds: the last 4 MiB of each
+  file. An app that has not connected recently may have none, and the verdict
+  then falls back to its rules, the scope and its sockets, or `unknown`.
+- Agent file formats were verified on one Mac in December 2026. Only the `web`
+  traffic mode is verified; the other values read as `unknown`.
+- Without `sudo`, `--app` shows the sockets of the app's own processes only.
 - Only the System keychain is read for CAs. A CA in the login keychain is not
   seen, and a public CA installed into the System keychain reads as
   `LOCAL CA`.

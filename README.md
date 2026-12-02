@@ -139,11 +139,16 @@ onair                  # the live view; reads 12h of sensor history in the backg
 onair status           # one snapshot as text; reads 1h of sensor history
 onair status --json    # the same snapshot as JSON
 onair status --tls     # with the TLS check (the only network connection onair makes)
+onair status --app WhatsApp   # with what can see one app's traffic (see "One app")
 ```
 
 `--backfill <duration>` sets how far back the sensor log is read, for either command
 (`--backfill 30m`, `--backfill 48h`). The live view comes up at once and fills its history
 afterwards: twelve hours of log take seconds to read.
+
+`status` also takes `--app <name|bundle id>`, which adds an APP section, and
+`--tls-host <host>`, repeatable, which runs the TLS check against the hosts you name instead of
+the four fixed ones.
 
 | Key | Live view | Network, Device and Browser views |
 |---|---|---|
@@ -274,7 +279,70 @@ each chain against the certificate authorities in the System keychain.
 `LOCAL CA` is evidence of where a chain comes from, not proof of interception, and the check shows
 what onair's own process sees. A per-app proxy can route a browser differently from a terminal
 program, so `public` does not prove that nothing inspects your browser. This is the only network
-connection onair makes, and it happens only on `t` or `--tls`.
+connection onair makes, and it happens only on `t`, `--tls` or `--tls-host`.
+
+`onair status --tls-host chat.example.com --tls-host example.org` checks those hosts instead of the
+four, still on port 443 (at most ten, each a DNS name or an IP address: no scheme, port or path).
+`--tls-host` implies `--tls`.
+
+## One app
+
+`onair status --app WhatsApp` answers one question: what can see this application's traffic? Give it
+a name or a bundle id, matched without regard to case against the bundle id, the `.app` name and the
+process name. Every process inside the same `.app` bundle, helpers and `PlugIns/*.appex` included,
+counts as one app. If nothing matches, or several apps do, onair says so and lists the candidates; it
+never picks one. `--json` adds an `app` object instead of the section.
+
+```text
+APP
+  ● App             Example Chat  com.example.chat  pids 501, 502
+    Socket          TCP 192.0.2.10:50000 → 198.51.100.20:5222  ESTABLISHED  pid 501
+    Socket          UDP *:5353                                 pid 502
+  ○ App tunnel      Example Tunnel  not listed
+    Content filter  Example Filter  no per-app list
+  ○ Traffic agent   Example Agent        bypassed  (rule bypass Example Chat for chat.example.com)
+  ! Note            port 5222 is outside the agent's web scope
+    Flow            chat.example.com:443  steered ×12  01-15 08:00:00 – 01-15 09:00:00
+    Flow            (address only)        bypassed ×1  01-15 08:00:00
+  ? Traffic agent   com.example.vpn.ext  unknown  (no adapter for this agent)
+    TLS check       not run (use --tls)
+```
+
+- **App** is the name, the bundle id and the process ids that were matched.
+- **Socket** is one internet socket of the app, read with `lsof`. Without `sudo` that is the app's own
+  processes only. An app owned by another user, such as a root daemon, shows its sockets as unknown
+  with that reason, not as none.
+- **App tunnel**, **Content filter** and the other configuration rows say how each Network Extension
+  configuration relates to the app: `listed`, `not listed`, `excluded`, `no per-app list` or
+  `unknown`. `no per-app list` does not mean "all apps".
+- **Traffic agent** is one row per detected traffic agent, with its verdict on this app and the rule
+  that decided it. The verdict is `steered`, `bypassed`, `partly steered`,
+  `not steered (outside web scope)` or `unknown`. It is read in this order: a per-app rule; else the
+  app's own flows in the agent's log; else a web-only scope when every connected socket is off ports
+  80 and 443; else `unknown`.
+- **Note** qualifies the row above it, for example a socket on a port the agent's scope does not
+  cover.
+- **Flow** is the agent's own record of this app's connections, aggregated per host, port and
+  decision, with a count and the first and last time. No IP address is shown: a flow whose
+  destination was only an address reads `(address only)`. Flows come from the agent's log, so they
+  are only what its recent tail still holds.
+- **TLS check** is the [TLS check](#the-tls-check) against the app's five hosts with the most flows,
+  when there are any and you pass `--tls`; otherwise the four fixed hosts. `--tls-host` overrides
+  both.
+
+Steering is not decryption. A verdict of `steered` says an agent routes the app's traffic through
+it, not that it can read it; only a `LOCAL CA` in the TLS check shows a re-signed chain.
+
+onair detects traffic agents from the Network Extension configurations and the network-path system
+extensions it already reads, and a `Traffic agent` row in the NETWORK section lists each one with
+its scope and the number of per-app rules it holds. Reading an agent's policy and log takes an
+adapter. The first adapter reads the files of the Netskope Client; an agent onair detects but has no
+adapter for is listed as `policy not read (no adapter)`, never ignored. Adding one is described in
+[CONTRIBUTING.md](CONTRIBUTING.md#adding-a-traffic-agent-adapter).
+
+The agent's flow log records every app's destinations, so onair treats it as sensitive. Flows are
+never in `onair status`, or in its JSON, unless you pass `--app`, and then only the selected app's
+([SECURITY.md](SECURITY.md#threat-model)).
 
 ## How it works
 
@@ -296,6 +364,8 @@ user; or by reading a file.
 | System extensions | `/usr/bin/systemextensionsctl list` |
 | MDM enrollment, profiles | `/usr/bin/profiles status -type enrollment`, `system_profiler SPConfigurationProfileDataType` |
 | Managed preference domains | File names in `/Library/Managed Preferences` |
+| One app's sockets, with `--app` | `/usr/sbin/lsof -nP -a -p <pids> -i -F pcPtnT`, and `/bin/ps -o pid=,uid= -p <pids>` when not root, to tell whose processes `lsof` cannot see |
+| Traffic agent policy and flows | Files only, through an adapter. The first adapter reads `/Library/Application Support/Netskope/STAgent/data/nssteering.json`, `nsbypass.json` and `nsexception.json`, and the last 4 MiB of each of `/Library/Logs/Netskope/nsdebuglog.log` and `nsdebuglog.1.log` |
 | Browser site | A Chromium browser's `Local State` and per-profile `Preferences` |
 | Browser extensions, browser policy | A Chromium browser's `Local State` and per-profile `Secure Preferences` (or `Preferences`); an extension's `manifest.json` and `_locales/<locale>/messages.json` when its name is a placeholder; `/Library/Managed Preferences/<domain>.plist` and `/Library/Managed Preferences/<user>/<domain>.plist` for Chrome, Edge and Brave |
 
@@ -318,15 +388,16 @@ qualifies, and "last site to use it" otherwise.
 
 **Snapshot.** `onair status` runs every collector once and prints the result; `--json` prints the
 same snapshot with the keys `taken_at`, `host`, `sensors`, `services`, `listeners`,
-`listeners_complete`, `network` and `management`. The design, source by source:
+`listeners_complete`, `network` and `management`; with `--app` it adds an `app` object. The design,
+source by source:
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### The rules that hold it together
 
 - **Read-only.** No code path kills a process or changes a setting. The one program onair starts
   on your behalf is `/usr/bin/pbcopy`, when you press `c`.
-- **No network except the TLS check.** One function opens a connection, and only `t` or `--tls`
-  reaches it. Without them onair opens no socket.
+- **No network except the TLS check.** One function opens a connection, and only `t`, `--tls` or
+  `--tls-host` reaches it. Without them onair opens no socket.
 - **Unknown is never guessed.** A source that cannot be read shows as `unknown` with its error.
   A failed command never shows as "off", "none" or "no process".
 - **No `sudo`.** Where a source needs root, onair says it cannot see it.
@@ -357,6 +428,16 @@ same snapshot with the keys `taken_at`, `host`, `sensors`, `services`, `listener
   read. An extension granted one site only, such as one messenger's, is in the JSON `hosts` but is
   not flagged. Cloud management is read from the managed-preferences plist only; an enrollment
   delivered another way is not seen, so a missing `Cloud managed` row does not prove there is none.
+- **Only agents with an adapter have a policy read.** Any other traffic agent is shown as present
+  with its policy not read. The first adapter's file formats were checked on one Mac in December
+  2026, and only the `web` traffic mode is verified; any other value reads as unknown.
+- **Steering is not decryption.** A `steered` verdict does not say that the agent can read the
+  traffic. Only the TLS check shows a re-signed chain.
+- **The TLS check runs from onair's own process**, which can differ from the app's path: a per-app
+  rule can send the app and onair through different routes.
+- **Flows are only what the log tail still holds**: the last 4 MiB of each of two files. An app that
+  has not connected recently has no flows, and its verdict then rests on the rules, the scope and its
+  sockets, or is `unknown`. Without `sudo`, `--app` sees the sockets of the app's own processes only.
 - **Per-app rule lists are unverified.** The lists were empty on every machine checked, so their
   shape is not confirmed: an element onair cannot read is counted as "format not recognised".
   "No per-app list" means the configuration carries none. It does not mean "all apps", because an

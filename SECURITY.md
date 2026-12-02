@@ -30,6 +30,12 @@ run by absolute path, and a few local files.
   `/usr/libexec/ApplicationFirewall/socketfilterfw` and `/usr/bin/security`
   (to export the certificates in the System keychain). Every one is invoked
   through a single runner, so the set above is the complete list.
+- Two more invocations of binaries already on that list, made only with
+  `onair status --app`: `/usr/sbin/lsof -nP -a -p <pids> -i -F pcPtnT` (the
+  selected app's own internet sockets) and `/bin/ps -o pid=,uid= -p <pids>`
+  (who owns each of its processes, run only when onair is not root, so that a
+  process `lsof` cannot see is reported as unknown rather than as having no
+  sockets). The `<pids>` are numeric process ids. No new program is run.
 - Files: while a sensor is held, the `Contents/Info.plist` of each running
   bundle's main executable, to find the processes behind the holder's bundle
   id; the file names in `/Library/Managed Preferences` (names only, not
@@ -79,6 +85,21 @@ run by absolute path, and a few local files.
   rows, the JSON or an error message. A store corrupted so that an
   allowlisted field points at another string would show that string; only
   root can write the file.
+- Traffic-agent files, read by an adapter (see
+  [Traffic-agent adapters](#traffic-agent-adapters)) for each agent onair
+  detects and has an adapter for, never through a command. The first adapter
+  reads three policy files, each root-owned, mode 644 and readable without root:
+  `/Library/Application Support/Netskope/STAgent/data/nssteering.json`,
+  `/Library/Application Support/Netskope/STAgent/data/nsbypass.json` and
+  `/Library/Application Support/Netskope/STAgent/data/nsexception.json`. Of the
+  exception list only counts and the host patterns used to classify a flow are
+  kept. It also reads the **last 4 MiB** of each of
+  `/Library/Logs/Netskope/nsdebuglog.log` and
+  `/Library/Logs/Netskope/nsdebuglog.1.log`. The read seeks to the tail and
+  reads through a limit, so nothing before it is read, and the partial first
+  line is dropped. These paths are constants in the adapter's package. The
+  formats were verified on one Mac in December 2026; only `traffic_mode`
+  `"web"` is verified, and any other value reads as unknown.
 
 **What it executes, and what it never does.** The one other program it starts
 is `/usr/bin/pbcopy`, when you press `c` to copy the command that would turn a
@@ -92,19 +113,29 @@ that.
 
 **The one network connection it makes.** None, except the on-demand TLS check:
 pressing `t` in the Network view, or running `onair status --tls`. It makes one
-TLS handshake to each of four fixed public hosts (`www.google.com`,
-`github.com`, `www.apple.com` and `www.wikipedia.org`, port 443) with a
+TLS handshake to each host it checks, always on port 443, with a
 five-second timeout, sends no request, and keeps nothing but the certificate
-chain each host presented. It then reports `LOCAL CA <name>` when that chain
+chain each host presented. By default the hosts are four fixed public ones
+(`www.google.com`, `github.com`, `www.apple.com` and `www.wikipedia.org`).
+Two options choose others, and both are explicit. `--tls-host <host>` (repeatable,
+at most 10, implies `--tls`) checks the hosts you name instead. With `--app`,
+`--tls` checks the selected app's five hosts with the most flows in a traffic
+agent's log, and falls back to the four when there are none. Every host must be
+a DNS name or an IP address: a scheme, a port, a path, a bracket or a space is
+rejected, so the port cannot be steered. A host read from an agent's log comes
+from a file other software can write, so it is untrusted: an invalid one is
+skipped, never repaired. `network.DialChain` is still the only function that
+opens a connection. The check then reports `LOCAL CA <name>` when that chain
 verifies against a certificate authority in the System keychain. The check is
 evidence of where a chain comes from, not proof of interception, and it shows
 what onair's own process sees, which can differ from what a browser sees. The
-four hosts, and anyone on your network path, can see that handshake, including
-the server name. Without `t` or `--tls`, onair opens no socket at all.
+hosts checked, and anyone on your network path, can see that handshake,
+including the server name; with `--app` that is a host the app talks to.
+Without `t` or `--tls`, onair opens no socket at all.
 
 **It parses untrusted local data.** Log lines, `lsof` and `ps` output, JSON
-from `system_profiler`, property lists, X.509 certificates and a browser's
-`Preferences` file are all parsed, and any of them can be influenced by
+from `system_profiler`, property lists, X.509 certificates, a browser's
+`Preferences` file and a traffic agent's policy and log files are all parsed, and any of them can be influenced by
 software running as your user: an application chooses its own display name and
 bundle id, a profile chooses its own name and organisation, a certificate
 chooses its own subject. Parsers are pure functions over text, tolerant of
@@ -153,6 +184,18 @@ organisation, server, certificate and site names. The tool itself writes
 nothing to disk and sends nothing anywhere; where the output goes is up to
 you.
 
+*The APP section is more sensitive still.* A traffic agent's flow log records
+the destination of every application's traffic, not only one app's. onair
+handles that as follows. Flows are never part of the snapshot, so `onair
+status --json` without `--app` contains none, and neither does the default
+text. Only the APP section of `onair status --app <name>` shows them, only for
+the one app you selected, aggregated per host, port and decision with a count
+and the first and last time, and never another app's. No IP address is kept:
+every address is dropped while the log is parsed, and a flow whose host is an
+address shows as `(address only)`. With `--app` the output still lists the
+hostnames that app contacted, which is a record of what it does, so redact it
+before you share it.
+
 **It does not detect an attacker.** onair reports what macOS attributes to
 each sensor and what is configured on the Mac. The log format is private to
 macOS and can change in any release, a virtual-camera extension is reported
@@ -160,12 +203,40 @@ as the holder rather than the application that opened it, and software with
 the privileges to subvert the system can hide from the sources onair reads.
 A clean screen is not a guarantee.
 
+## Traffic-agent adapters
+
+Software that steers or inspects traffic is read through adapters, one per
+product, behind one interface in `internal/agents`. No vendor is special: the
+first adapter is for the Netskope Client only because its format was verified
+first, and an agent onair detects but has no adapter for is shown as present
+with its policy not read. The rule for adding an adapter is: one package under
+`internal/agents`, files only, no commands, synthetic fixtures, and formats
+documented as verified or unverified. In practice that means:
+
+- the package reads through `source.Inputs` (`ReadFile` and `ReadTail`) only,
+  and does not import `os/exec`;
+- every path is an absolute constant, and this file lists it in the same change;
+- every read is bounded in bytes, and a log is read from its tail;
+- every IP address is dropped at parse time, so a flow carries a host name or
+  nothing;
+- a format it cannot read becomes `unknown` with a reason, never a guess;
+- each format is written down in this file and in
+  [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) as verified (on which macOS and
+  product version) or unverified.
+
+The verdict logic is in `internal/agents`, not in an adapter, so every agent is
+judged by the same rules. A verdict says what the agent does with an app's
+traffic: steered, bypassed, partly steered, not steered (outside web scope) or
+unknown. Steering is not decryption; only the TLS check shows a re-signed chain.
+
 ## In scope
 
 A way to make onair run a command, or write or delete anything, because of
 data it parsed; a parser crash or hang reachable from log, profile,
-certificate or browser data; a path that makes it open a network connection
-outside the TLS check, or to a host other than the four fixed ones; output that
+certificate, browser or traffic-agent data; a path that makes it open a network
+connection outside the TLS check, or to a host that check was not given; a path
+that reads more of an agent's log than its bound, or shows an IP address, a flow
+of another app, or a flow outside the APP section; output that
 presents an unreadable source as a known value; a build or release workflow
 change that could ship a tampered binary.
 
