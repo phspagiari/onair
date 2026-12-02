@@ -33,6 +33,10 @@ The initial feature set. It becomes 0.1.0 when the first tag is pushed.
 - **Management view** (`3`). MDM enrollment, configuration profiles (name,
   organisation and payload types), managed preference domains and security
   extensions.
+- **Browser extensions** (Management view and `onair status`). For
+  Chromium-family browsers, the enabled extensions that can read every site or
+  were installed by policy, and whether the browser is enrolled in cloud
+  management, read from files only. The enrollment token is never read.
 - **`onair status`.** One snapshot as text, or as JSON with `--json`, with
   `--tls` for the TLS check and `--backfill <duration>` for how far back to
   read the sensor log.

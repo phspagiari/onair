@@ -19,7 +19,7 @@ flowchart LR
     subgraph OS["macOS (as your user, no sudo)"]
         log["/usr/bin/log"]
         cmds["ps · lsof · launchctl · system_profiler<br/>scutil · netstat · ifconfig · socketfilterfw<br/>security · profiles · systemextensionsctl"]
-        files["Info.plist · Managed Preferences names<br/>browser Local State / Preferences"]
+        files["Info.plist · Managed Preferences names<br/>browser Local State / Preferences<br/>Secure Preferences · managed browser policy"]
     end
     runner["internal/runner<br/>Runner (Exec · Fake)"]
     log --> runner
@@ -48,6 +48,7 @@ flowchart LR
 | `internal/sensors` | Control Center's log lines → events → an ordered log → who holds what |
 | `internal/procs` | A bundle id → the PIDs running it |
 | `internal/browser` | Which Chromium instance holds a sensor, and the likely site |
+| `internal/browserext` | Chromium-family extensions and managed browser policy, from `Secure Preferences` and the policy plists |
 | `internal/listeners` | Listening TCP ports, from `lsof -F` |
 | `internal/services` | Remote Login, Screen Sharing, File Sharing, Remote Apple Events, Bluetooth, AirPlay Receiver |
 | `internal/sysext` | System extensions, from `systemextensionsctl list` |
@@ -104,6 +105,9 @@ view renders as `unknown`. None of them guesses.
 | Tunnels | `ifconfig -l` | Interfaces named `utun`, `ipsec`, `ppp`, `tun` or `tap`, shown as a count and first … last |
 | Firewall | `socketfilterfw --getglobalstate` | On, off, or on with block-all |
 | Extra CAs | `security find-certificate -a -p /Library/Keychains/System.keychain` | PEM blocks; only certificates with `IsCA`; blocks Go cannot parse are counted, and the list is marked incomplete |
+| Browser extensions | none (file read) of each Chromium-family browser's `Local State`, then per profile `Secure Preferences`, falling back to `Preferences` | `extensions.settings`, entry by entry: `location`, `active_permissions` hosts, `manifest` name and version, `disable_reasons` and `state`, `path`. A profile that cannot be read is a `?` row, never "no extensions". See [Browser extensions](#browser-extensions-and-policy) |
+| Browser extension names | none (file read) of the extension's `manifest.json` and `_locales/<locale>/messages.json` | Only when the name is missing or `__MSG_key__`; a relative `path` stays under the profile's `Extensions` directory and the locale is a plain token; falls back to the extension id |
+| Browser policy | none (file read) of `/Library/Managed Preferences/<domain>.plist` and `/Library/Managed Preferences/<user>/<domain>.plist`, for Chrome, Edge and Brave | `ExtensionInstallForcelist`, `ExtensionSettings` (`installation_mode` of `force_installed` or `normal_installed`) and the presence of `CloudManagementEnrollmentToken`, whose value is never decoded. A missing file is no policy |
 
 The traffic-path filter keeps every `network_extension`, and any other system
 extension whose name or bundle id contains `proxy`, `vpn`, `filter`, `tunnel`
@@ -230,6 +234,33 @@ The `Preferences` file holds about a hundred exception categories whose entries
 do not share a shape, so it is walked as raw JSON and only the one category is
 decoded, entry by entry. A typed decode of the whole document fails on the
 first category it does not expect and hides every site.
+
+## Browser extensions and policy
+
+`internal/browserext` answers one question: which extensions in a Chromium-family
+browser can read every site, or were put there by policy. It reads files only,
+through the injected reader, and opens no path outside the browser data
+directory, the extension's own directory and `/Library/Managed Preferences`.
+
+Each entry of `extensions.settings` carries Chromium's `location`, which says
+where the extension came from: 1 is `user`, 7 and 9 are `policy`, 4 and 8 are
+`developer`, 2, 3 and 6 are `external`, 5 and 10 are `component`, and any other
+value is shown as `location N`. `location` is the main policy signal, because a
+cloud policy force-install does not appear in the local policy file. The policy
+plist only adds the extension ids it lists. The effective host grants are
+`active_permissions.explicit_host` and `.scriptable_host`; an extension reaches
+every site when a pattern is `<all_urls>` or has the scheme `*`, `http` or
+`https` and a host of exactly `*`. `*.example.com` is not every site.
+
+A browser is shown as cloud managed when `CloudManagementEnrollmentToken` is
+present in its policy plist. The plist is decoded with an unmarshaler that
+never materialises that value, so a canary test can assert the token appears
+nowhere in the snapshot, the rows or the JSON. Arc and Chromium have no policy
+file read, and the Edge and Brave keys are unverified.
+
+The Management view shows an enabled, non-component extension only when it can
+read every site or was installed or listed by policy. `--json` carries every
+extension, disabled ones and single-site grants included, with its `hosts`.
 
 ## The row model
 

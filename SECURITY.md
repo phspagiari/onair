@@ -33,10 +33,35 @@ run by absolute path, and a few local files.
 - Files: while a sensor is held, the `Contents/Info.plist` of each running
   bundle's main executable, to find the processes behind the holder's bundle
   id; the file names in `/Library/Managed Preferences` (names only, not
-  contents); and, for Chromium-family browsers, the `Local State` file (for
-  profile names) and the per-profile `Preferences` file under
-  `~/Library/Application Support`, of which only the per-site camera and
-  microphone permission records are used.
+  contents, except the browser policy files listed below); and, for
+  Chromium-family browsers, the `Local State` file (for profile names) and the
+  per-profile `Preferences` file under `~/Library/Application Support`, of
+  which only the per-site camera and microphone permission records are used.
+- Browser extensions, read as files, never through a command. For each
+  Chromium-family browser (Chrome, Edge, Brave, Arc, Chromium):
+  `~/Library/Application Support/<browser data dir>/Local State` (the
+  profile list; `Guest Profile` and `System Profile` are skipped), then per
+  profile `Secure Preferences`, or `Preferences` when the first is missing or
+  has no `extensions.settings`. Of each extension entry it uses the install
+  location, the granted host patterns, the name and version, the disabled
+  state and the path. When the name is missing or is a `__MSG_...__`
+  placeholder it also reads the extension's `manifest.json` and
+  `_locales/<default locale>/messages.json`. A relative `path` must stay under
+  the profile's `Extensions` directory (`..` is rejected) and the locale must be
+  a plain token, so a hostile entry cannot make it open a file elsewhere.
+- Browser policy, only for Chrome, Edge and Brave (`com.google.Chrome`,
+  `com.microsoft.Edge`, `com.brave.Browser`; the Edge and Brave keys are
+  unverified): `/Library/Managed Preferences/<domain>.plist` and
+  `/Library/Managed Preferences/<user>/<domain>.plist`. It reads
+  `ExtensionInstallForcelist` and `ExtensionSettings` (the install mode per
+  extension id), and whether `CloudManagementEnrollmentToken` is present.
+  **The token is a secret and its value is never decoded.** The parser uses
+  a property-list unmarshaler that skips that value, so it is never held,
+  displayed, logged or written to `--json`; only the fact that the key exists
+  reaches the output. A policy file that cannot be parsed is reported with a
+  fixed message, because a parser's error text can quote the file. A missing
+  policy file means no policy, not an error.
+  Arc and Chromium have no policy file read.
 
 **What it executes, and what it never does.** The one other program it starts
 is `/usr/bin/pbcopy`, when you press `c` to copy the command that would turn a

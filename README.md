@@ -75,6 +75,8 @@ MANAGEMENT
     Profiles         12  (11 not removable)
     Managed domains  13
   ● Security ext     com.example.edr.agent  endpoint_security  activated enabled
+  ● Cloud managed    Chrome
+  ● Extension        Example Clipper  all sites · user · Person 1
 ```
 
 Every name above is invented; the screens in this README are adapted from the test suite's
@@ -210,6 +212,19 @@ PROFILES
     Wi-Fi                 Example Corp  1 payload
 ```
 
+A `BROWSER` section covers Chromium-family browsers (Chrome, Edge, Brave, Arc, Chromium). It shows
+which browsers are enrolled in cloud management, and each enabled extension that can read every
+site or was installed by policy. End-to-end encrypted messengers, such as WhatsApp Web, and web mail
+are plaintext inside the page, so an extension with access to every site can read them, and one
+force-installed by policy can be added by an organisation at any time. `onair status --json` lists
+every extension with the sites it can reach.
+
+```text
+BROWSER
+  ● Cloud managed  Chrome
+  ● Extension      Example Clipper  all sites · user · Person 1
+```
+
 In the Network and Management views the Selected strip shows the row's detail and, where there is
 one, a `hint:` line saying where the setting lives. `c` copies the hint.
 
@@ -252,6 +267,7 @@ user; or by reading a file.
 | MDM enrollment, profiles | `/usr/bin/profiles status -type enrollment`, `system_profiler SPConfigurationProfileDataType` |
 | Managed preference domains | File names in `/Library/Managed Preferences` |
 | Browser site | A Chromium browser's `Local State` and per-profile `Preferences` |
+| Browser extensions, browser policy | A Chromium browser's per-profile `Secure Preferences`, and `/Library/Managed Preferences/<domain>.plist` for Chrome, Edge and Brave |
 
 **Sensors.** Control Center writes a line to the unified log every time the set of sensor holders
 changes, and each line is the complete set:
@@ -306,6 +322,10 @@ same snapshot with the keys `taken_at`, `host`, `sensors`, `services`, `listener
   public CA installed into the System keychain reads as `LOCAL CA`.
 - **Profiles are shown by name, organisation and payload type.** Their contents (filter rules,
   policy values) are not read.
+- **Browser extensions are read for Chromium-family browsers only.** Safari and Firefox are not
+  read. The Edge and Brave policy keys are unverified, and Arc and Chromium have no policy file
+  read. An extension granted one site only, such as one messenger's, is in the JSON `hosts` but is
+  not flagged.
 - **History is noisy.** An application that reopens a sensor rapidly produces many short
   intervals; nothing merges them yet.
 
