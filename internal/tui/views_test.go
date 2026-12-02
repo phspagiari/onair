@@ -212,7 +212,7 @@ func TestNumberKeysSwitchViewsAndHeaderBracketsTheActiveOne(t *testing.T) {
 		key  string
 		want string
 	}{
-		{"2", "[2 Network]"}, {"3", "[3 Device]"}, {"4", "[4 Browser]"}, {"1", "[1 Live]"},
+		{"2", "[2 Network]"}, {"3", "[3 Device]"}, {"4", "[4 Browser]"}, {"5", "[5 Apps]"}, {"1", "[1 Live]"},
 	} {
 		m, _ = press(m, runes(c.key))
 		first := strings.Split(m.View(), "\n")[0]
@@ -227,7 +227,7 @@ func TestNumberKeysSwitchViewsAndHeaderBracketsTheActiveOne(t *testing.T) {
 
 func TestHeaderFitsAtEveryWidth(t *testing.T) {
 	for w := minWidth; w <= 120; w++ {
-		for _, key := range []string{"1", "2", "3", "4"} {
+		for _, key := range []string{"1", "2", "3", "4", "5"} {
 			m := newTest(&runner.Fake{})
 			m, _ = send(m, tea.WindowSizeMsg{Width: w, Height: 30})
 			m, _ = press(m, runes(key))
@@ -274,7 +274,7 @@ func TestTabAndHDoNothingInThePostureViews(t *testing.T) {
 }
 
 func TestQuitFromEveryView(t *testing.T) {
-	for _, to := range []string{"1", "2", "3", "4"} {
+	for _, to := range []string{"1", "2", "3", "4", "5"} {
 		m := newTest(&runner.Fake{})
 		m, _ = press(m, runes(to))
 		_, cmd := press(m, runes("q"))
@@ -1001,13 +1001,13 @@ func TestKeys3And4OpenDeviceAndBrowser(t *testing.T) {
 			t.Errorf("after %s the view is %d (%s), want %d (%s)", c.key, m.view, viewNames[m.view], c.want, viewNames[c.want])
 		}
 	}
-	if viewNames[viewDevice] != "Device" || viewNames[viewBrowser] != "Browser" || numViews != 4 {
+	if viewNames[viewDevice] != "Device" || viewNames[viewBrowser] != "Browser" || viewNames[viewApps] != "Apps" || numViews != 5 {
 		t.Errorf("views = %v (%d)", viewNames, numViews)
 	}
 }
 
-// Key 5 is bound to nothing: not in Live, not in any posture view.
-func TestKey5ChangesNothing(t *testing.T) {
+// Key 6 is bound to nothing: not in Live, not in any posture view.
+func TestKey6ChangesNothing(t *testing.T) {
 	for _, to := range []string{"1", "2", "3", "4"} {
 		var m Model
 		if to == "1" {
@@ -1017,16 +1017,16 @@ func TestKey5ChangesNothing(t *testing.T) {
 		}
 		m, _ = press(m, runes("j")) // a moved selection must survive too
 		before, frame := m, m.View()
-		after, cmd := press(m, runes("5"))
+		after, cmd := press(m, runes("6"))
 		if cmd != nil {
-			t.Errorf("from view %s: 5 returned a command", to)
+			t.Errorf("from view %s: 6 returned a command", to)
 		}
 		if after.view != before.view || after.vsel != before.vsel || after.vtop != before.vtop ||
 			after.focus != before.focus || after.history != before.history || after.post.seq != before.post.seq {
-			t.Errorf("from view %s: 5 changed the model", to)
+			t.Errorf("from view %s: 6 changed the model", to)
 		}
 		if got := after.View(); got != frame {
-			t.Errorf("from view %s: 5 changed the frame:\n%s\nwas:\n%s", to, got, frame)
+			t.Errorf("from view %s: 6 changed the frame:\n%s\nwas:\n%s", to, got, frame)
 		}
 	}
 }

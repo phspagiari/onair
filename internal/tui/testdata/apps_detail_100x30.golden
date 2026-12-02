@@ -1,0 +1,30 @@
+ onair · mbp    1 Live  2 Network  3 Device  4 Browser  [5 Apps]                           10:00:00 
+╭ Apps · Example Chat ─────────────────────────────────────────────────────────────────────────────╮
+│ APP                                                                                              │
+│ › ● App  Example Chat  com.example.chat  pids 100, 101                                           │
+│ SOCKETS                                                                                          │
+│     Socket  TCP 192.0.2.10:50000 → 198.51.100.20:443   ESTABLISHED  pid 100                      │
+│     Socket  TCP 192.0.2.10:50001 → 198.51.100.21:5222  ESTABLISHED  pid 100                      │
+│ CONFIGURATIONS                                                                                   │
+│     Content filter  Example Filter  no per-app list                                              │
+│   ○ App tunnel      Example Proxy   not listed                                                   │
+│ TRAFFIC AGENTS                                                                                   │
+│   ● Traffic agent  Example Agent          partly steered                                         │
+│     Note           port 5222 is outside the agent's web scope                                    │
+│     Flow           chat.example.com:443   steered ×2  01-15 09:30:00 – 01-15 09:40:00            │
+│     Flow           media.example.com:443  steered ×1  01-15 09:50:00                             │
+│ TLS CHECK                                                                                        │
+│     press t: one handshake each to this app's 2 busiest hosts                                    │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────────────────────────╮
+│ App · Example Chat                                                                               │
+│ bundle id com.example.chat                                                                       │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ↑↓ row · t tls check · c copy hint · esc back · r refresh · q quit                                 

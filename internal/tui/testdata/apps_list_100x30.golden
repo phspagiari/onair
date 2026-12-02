@@ -1,0 +1,30 @@
+ onair · mbp    1 Live  2 Network  3 Device  4 Browser  [5 Apps]                           10:00:00 
+╭ Apps ────────────────────────────────────────────────────────────────────────────────────────────╮
+│ › ● Example Chat   com.example.chat   partly steered                                             │
+│   ● Example Mail   com.example.mail                                                              │
+│     Example Notes  com.example.notes                                                             │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────────────────────────╮
+│ Example Chat · com.example.chat                                                                  │
+│ /Applications/Example Chat.app                                                                   │
+│ APP                                                                                              │
+│   ● App  Example Chat  com.example.chat  pids 100, 101                                           │
+│ CONFIGURATIONS                                                                                   │
+│     Content filter  Example Filter  no per-app list                                              │
+│   ○ App tunnel      Example Proxy   not listed                                                   │
+│ TRAFFIC AGENTS                                                                                   │
+│   ● Traffic agent  Example Agent  partly steered                                                 │
+│     Note           port 5222 is outside the agent's web scope                                    │
+│                                                                                                  │
+│ enter: sockets, flows and TLS check of this app                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ↑↓ row · / filter · enter details · r refresh · q quit                                             

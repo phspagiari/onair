@@ -38,7 +38,11 @@ func (m Model) View() string {
 	if m.width < minWidth || m.height < minHeight {
 		return trunc(tooSmall, m.width)
 	}
-	if m.view != viewLive {
+	switch m.view {
+	case viewLive:
+	case viewApps:
+		return m.appsView()
+	default:
 		return m.postureView()
 	}
 	sH, shH, lH := m.layout()
@@ -102,6 +106,15 @@ func (m Model) footer() string {
 		keys = keysNetwork
 	case viewDevice, viewBrowser:
 		keys = keysPosture
+	case viewApps:
+		switch {
+		case m.apps.filtering:
+			keys = keysAppsFilter
+		case m.apps.open:
+			keys = keysAppsDetail
+		default:
+			keys = keysApps
+		}
 	default:
 		hint := "history"
 		if m.history {

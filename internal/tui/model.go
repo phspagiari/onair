@@ -95,6 +95,7 @@ type Model struct {
 	view       viewID
 	vsel, vtop [numViews]int // posture views: selected line and first visible line, over titles and rows
 	post       posture
+	apps       appsState // the Apps view (5)
 
 	viaLast     time.Time           // when PIDs and attribution were last resolved together
 	viaInflight bool                // a periodic resolution is still on its way
@@ -150,6 +151,7 @@ func newModel(parent context.Context, r runner.Runner, res *procs.Resolver, opt 
 		sensorErrs:     map[string]string{},
 		pidMap:         map[string][]int{},
 		viaMap:         map[holdKey]viaInfo{},
+		apps:           appsState{cache: map[string]appEntry{}, pending: map[string]int{}, marked: map[string]bool{}},
 		loadingHistory: true,
 		state:          model.SensorState{Active: []model.Hold{}, History: []model.Interval{}},
 	}
@@ -323,7 +325,10 @@ func (m *Model) fixup() {
 		m.top[p] = max(m.top[p], m.sel[p]-vis+1)
 		m.top[p] = min(max(m.top[p], 0), max(n-vis, 0))
 	}
-	if m.view != viewLive {
+	switch {
+	case m.view == viewApps && !m.apps.open:
+		m.fixupApps()
+	case m.view != viewLive:
 		m.fixupPosture()
 	}
 }

@@ -117,6 +117,9 @@ func (m *Model) handle(msg tea.Msg) tea.Cmd {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 	case tea.KeyMsg:
+		if m.view == viewApps && m.apps.filtering && msg.Type != tea.KeyCtrlC {
+			return m.appsFilterKey(msg)
+		}
 		return m.key(msg.String())
 	case tickMsg:
 		return m.tick()
@@ -151,7 +154,15 @@ func (m *Model) handle(msg tea.Msg) tea.Cmd {
 		m.viaMap = msg.via
 		m.applyPIDs()
 	case postureMsg:
-		m.onPosture(msg)
+		if m.onPosture(msg) {
+			return m.onAppsPosture()
+		}
+	case appsListMsg:
+		m.onAppsList(msg)
+	case appExposeMsg:
+		m.onExpose(msg)
+	case appTLSMsg:
+		m.onAppTLS(msg)
 	case tlsMsg:
 		m.onTLS(msg)
 	case listenersMsg:
@@ -188,6 +199,11 @@ func (m *Model) key(k string) tea.Cmd {
 		return m.setView(viewDevice)
 	case "4":
 		return m.setView(viewBrowser)
+	case "5":
+		return m.setView(viewApps)
+	}
+	if m.view == viewApps {
+		return m.appsKey(k)
 	}
 	if m.view != viewLive {
 		return m.viewKey(k)
@@ -222,7 +238,7 @@ func (m *Model) tick() tea.Cmd {
 			cmds = append(cmds, m.collectorCmd(i))
 		}
 	}
-	cmds = append(cmds, m.postureTick(now), m.viaTick(now))
+	cmds = append(cmds, m.postureTick(now), m.viaTick(now), m.appsTick(now))
 	return tea.Batch(cmds...)
 }
 

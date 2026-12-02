@@ -25,10 +25,11 @@ const (
 	viewNetwork
 	viewDevice
 	viewBrowser
+	viewApps
 	numViews
 )
 
-var viewNames = [numViews]string{"Live", "Network", "Device", "Browser"}
+var viewNames = [numViews]string{"Live", "Network", "Device", "Browser", "Apps"}
 
 const (
 	postureEvery  = 60 * time.Second // reload while a posture view is visible
@@ -81,9 +82,10 @@ func (m *Model) postureCmd() tea.Cmd {
 	}
 }
 
-func (m *Model) onPosture(msg postureMsg) {
+// onPosture takes a posture result; it reports whether the result was the latest.
+func (m *Model) onPosture(msg postureMsg) bool {
 	if msg.seq != m.post.seq {
-		return
+		return false
 	}
 	m.post.inflight = false
 	if old := m.post.net; old.TLSCheckedAt != nil { // results stay until the next t
@@ -91,6 +93,7 @@ func (m *Model) onPosture(msg postureMsg) {
 	}
 	m.post.net, m.post.mgmt, m.post.certs = msg.net, msg.mgmt, msg.certs
 	m.post.loaded = true
+	return true
 }
 
 // tlsCmd starts the TLS check: the only place onair opens a network connection, and
@@ -119,13 +122,18 @@ func (m *Model) onTLS(msg tlsMsg) {
 	m.post.net.TLS, m.post.net.TLSCheckedAt = msg.results, msg.at
 }
 
-// setView switches the view. The first time a posture view opens, the posture loads.
+// setView switches the view. The first time a posture view opens, the posture loads;
+// the first time the Apps view opens, so does the list of running applications.
 func (m *Model) setView(v viewID) tea.Cmd {
 	m.view = v
+	var cmds []tea.Cmd
 	if v != viewLive && !m.post.loaded && !m.post.inflight {
-		return m.postureCmd()
+		cmds = append(cmds, m.postureCmd())
 	}
-	return nil
+	if v == viewApps && !m.apps.loaded && !m.apps.inflight {
+		cmds = append(cmds, m.appsListCmd())
+	}
+	return tea.Batch(cmds...)
 }
 
 // postureTick reloads the posture once a minute while a posture view is visible.
@@ -159,8 +167,12 @@ func (m *Model) viewKey(k string) tea.Cmd {
 
 // --- derived data ---
 
-// sections are the sections of the current view; nil until the posture arrives.
+// sections are the sections of the current view; nil until the posture arrives. In the
+// Apps view they are the open application's detail.
 func (m Model) sections() []rows.Section {
+	if m.view == viewApps {
+		return m.appSections()
+	}
 	if !m.post.loaded {
 		return nil
 	}
@@ -238,7 +250,7 @@ func (m Model) postureBox() []string {
 	vis := max(h-border, 1)
 	var lines []string
 	var notes string
-	if !m.post.loaded {
+	if !m.viewLoaded() {
 		lines = []string{row(false, styleDim.Render("loading…"))}
 	} else {
 		items := m.items()
@@ -246,7 +258,21 @@ func (m Model) postureBox() []string {
 		lines = sectionLines(items, m.vsel[m.view], top, vis, m.width-boxBorder)
 		notes = indicator(items, top, vis)
 	}
-	return renderBox(viewNames[m.view], true, m.width, h, lines, notes, false)
+	title := viewNames[m.view]
+	if m.view == viewApps {
+		title = m.appsTitle()
+	}
+	return renderBox(title, true, m.width, h, lines, notes, false)
+}
+
+// viewLoaded is true once the current posture view has its data: the posture, or, in
+// the Apps view, the open application's first exposure.
+func (m Model) viewLoaded() bool {
+	if m.view == viewApps {
+		_, ok := m.apps.cache[m.apps.openApp.Path]
+		return ok
+	}
+	return m.post.loaded
 }
 
 // postureStrip is the Selected strip: the row's label, its detail lines, and its hint
@@ -254,7 +280,7 @@ func (m Model) postureBox() []string {
 func (m Model) postureStrip() []string {
 	iw, n := m.width-boxBorder, m.stripLines()
 	title, body := "loading…", []string(nil)
-	if m.post.loaded {
+	if m.viewLoaded() {
 		title, body = m.rowStrip(m.selectedRow(), n-1)
 	}
 	lines := []string{styleBold.Render(trunc(title, iw))}
