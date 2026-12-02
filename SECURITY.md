@@ -113,7 +113,8 @@ your user to be in the `admin` group; the tool does not try to work around
 that.
 
 **The one network connection it makes.** None, except the on-demand TLS check:
-pressing `t` in the Network view, or running `onair status --tls`. It makes one
+pressing `t` in the Network view or in an app's detail in the Apps view, or
+running `onair status --tls` or `--tls-host`. It makes one
 TLS handshake to each host it checks, always on port 443, with a
 five-second timeout, sends no request, and keeps nothing but the certificate
 chain each host presented. By default the hosts are four fixed public ones

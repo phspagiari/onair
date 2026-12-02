@@ -4,9 +4,9 @@ onair is a read-only macOS terminal tool, written in Go with Bubble Tea and
 Lip Gloss. It shows which applications hold the camera, microphone, screen
 capture and system audio, which sharing services are on, which TCP ports are
 listening, what can sit in the machine's network path, and how the Mac is
-managed. `onair` opens a live view with four screens (`1` Live, `2` Network,
-`3` Device, `4` Browser); `onair status [--json] [--tls] [--backfill <duration>]`
-prints one snapshot; `onair --version` prints the version.
+managed. `onair` opens a live view with five screens (`1` Live, `2` Network,
+`3` Device, `4` Browser, `5` Apps); `onair status [--json] [--tls]
+[--tls-host <host>] [--app <name>] [--backfill <duration>]` prints one snapshot; `onair --version` prints the version.
 
 Read [README.md](README.md) for what it shows and [docs/](docs/) for how it
 decides, and [CONTRIBUTING.md](CONTRIBUTING.md) for the house rules this file
@@ -27,6 +27,15 @@ All code is under `internal/`, one package per source or concern, plus
   preference domains.
 - `internal/network` — the traffic-path inventory (proxy, VPN, DNS, routes,
   tunnels, firewall, extra CAs, managed payloads) and the on-demand TLS check.
+- `internal/neconfig` — the Network Extension configuration store (content
+  filters, app tunnels, DNS proxies, VPNs), by field allowlist.
+- `internal/browserext` — Chromium-family extensions that can read every site,
+  and browser policy.
+- `internal/agents` — traffic agents (software that steers or inspects traffic):
+  detection, the vendor-neutral `Adapter` interface and registry, and the
+  per-app verdict; one package per adapter under it.
+- `internal/apps` — one application's exposure: its processes, sockets, the
+  configurations and agents that relate to it.
 - `internal/browser` — attributes a camera or microphone hold to a likely site
   and a browser instance, for Chromium-family browsers.
 - `internal/collect` — runs every collector once and assembles a
@@ -67,7 +76,8 @@ there, though the tool itself only works on macOS.
 - **Read-only.** No code path kills a process or changes a setting. The
   tool may show a command and copy it with `/usr/bin/pbcopy`; it never runs it.
 - **No network connection except the TLS check**, which runs only on `t` in
-  the Network view or with `status --tls`. `network.DialChain` is the one
+  the Network view or an app's detail in the Apps view, or with `status --tls`
+  / `--tls-host`. `network.DialChain` is the one
   place that opens a connection, and it sends a handshake and no request. Do
   not add another.
 - **Unknown, never guessed.** A source that cannot be read renders as

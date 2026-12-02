@@ -18,9 +18,11 @@ id -Gn | tr ' ' '\n' | grep -x admin
 
 No. onair writes nothing to disk and sends nothing anywhere. It opens a network
 connection in exactly one case: the TLS check, which runs only when you press
-`t` in the Network view or pass `onair status --tls`. That check makes one TLS
-handshake to each of four fixed public hosts (`www.google.com`, `github.com`,
-`www.apple.com`, `www.wikipedia.org`), sends no request, and keeps only the
+`t` in the Network view or in an app's detail in the Apps view, or pass
+`onair status --tls` or `--tls-host`. That check makes one TLS handshake to each
+host it checks: by default four fixed public hosts (`www.google.com`,
+`github.com`, `www.apple.com`, `www.wikipedia.org`), in the Apps view the app's
+five busiest hosts, or the hosts you name. It sends no request, and keeps only the
 certificate chain each one presented. Those hosts, and anything on your
 network path, can see the handshake, including the server name.
 
@@ -106,6 +108,12 @@ there:
 - **Endpoint security clients** (Device view, `3`): extensions that see process
   launches and file events.
 - **Screen capture** (Live view): which application holds it right now.
+- **One app** (Apps view, `5`, or `onair status --app <name>`): the app's
+  sockets, which configurations relate to it, and for each traffic agent
+  onair has an adapter for, whether the agent steers the app's traffic, with
+  the hosts and counts from its log. `t` then checks whether those hosts
+  present a chain from a local CA. Steering is not decryption, and the TLS
+  check runs from onair's own process.
 
 It does not show Accessibility or other privacy permissions, which need Full
 Disk Access to read, and it does not read Safari or Firefox extensions.
