@@ -199,6 +199,12 @@ TRUST
 
 <img src="assets/onair-network.svg" alt="The onair Network view after a TLS check: three of four public hosts present a chain issued by a certificate authority from the System keychain.">
 
+onair also reads the Network Extension configuration store and shows each content filter, app
+tunnel and DNS proxy configuration: whether it is enabled, the provider, whether a configuration
+profile installed it and from which organisation, the owning app, and its per-app list. The system
+extension row gains the role its configuration gives it. VPN configurations appear in the JSON
+only (`network.configurations`), because VPNs already show from `scutil --nc list`.
+
 ### Management (`3`)
 
 How the Mac is managed: MDM enrollment and its server, configuration profiles (name, organisation,
@@ -327,6 +333,10 @@ same snapshot with the keys `taken_at`, `host`, `sensors`, `services`, `listener
   read. An extension granted one site only, such as one messenger's, is in the JSON `hosts` but is
   not flagged. Cloud management is read from the managed-preferences plist only; an enrollment
   delivered another way is not seen, so a missing `Cloud managed` row does not prove there is none.
+- **Per-app rule lists are unverified.** The lists were empty on every machine checked, so their
+  shape is not confirmed: an element onair cannot read is counted as "format not recognised".
+  "No per-app list" means the configuration carries none. It does not mean "all apps", because an
+  app proxy can choose flows at runtime.
 - **History is noisy.** An application that reopens a sensor rapidly produces many short
   intervals; nothing merges them yet.
 

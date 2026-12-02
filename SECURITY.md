@@ -64,6 +64,18 @@ run by absolute path, and a few local files.
   fixed message, because a parser's error text can quote the file. A missing
   policy file means no policy, not an error.
   Arc and Chromium have no policy file read.
+- One file read as a whole: `/Library/Preferences/com.apple.networkextension.plist`,
+  the Network Extension configuration store. It is world-readable, so no
+  root is needed, and it is a binary `NSKeyedArchiver` property list. The same
+  file also stores VPN and filter credentials: passwords, keychain
+  references, identities, usernames, vendor configuration and server
+  addresses. The parser decodes an allowlist of fields only (the name and
+  identifier, the kind, whether it is enabled, the provider and owning bundle
+  ids, the filter's organisation and socket and packet flags, whether a
+  tunnel includes all networks, the profile organisation and identifier, the
+  per-app and exception lists and the excluded domains). It never
+  reads, copies or prints those credentials: they do not reach the model,
+  the rows, the JSON or an error message.
 
 **What it executes, and what it never does.** The one other program it starts
 is `/usr/bin/pbcopy`, when you press `c` to copy the command that would turn a
