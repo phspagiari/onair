@@ -159,16 +159,20 @@ func TestNetworkViewShowsAForeignIssuerSafely(t *testing.T) {
 	}
 }
 
-func TestManagementViewShowsForeignNamesSafely(t *testing.T) {
+func TestDeviceAndBrowserViewsShowForeignNamesSafely(t *testing.T) {
 	mg := testManagement()
 	mg.Profiles[0].Name = evil
 	mg.Profiles[0].Organization = evil
 	mg.Profiles[0].Identifier = evil
 	mg.ManagedDomains = append(mg.ManagedDomains, evil)
-	mg.Extensions[0].Name = evil
+	for i := range mg.Extensions {
+		mg.Extensions[i].Name = evil
+	}
 	mg.ProfilesErr = evil
-	mg.BrowserExtensions[0].Name = evil
-	mg.BrowserExtensions[0].Profile = evil
+	for i := range mg.BrowserExtensions {
+		mg.BrowserExtensions[i].Name = evil
+		mg.BrowserExtensions[i].Profile = evil
+	}
 	mg.BrowserExtensions[0].ID = evil
 	mg.BrowserProfileErrs = []model.BrowserProfileErr{{Browser: "com.google.Chrome", ProfileDir: evil, Err: evil}}
 	n := testNetwork()
@@ -177,7 +181,7 @@ func TestManagementViewShowsForeignNamesSafely(t *testing.T) {
 	n.Extensions[0].Name = evil
 	n.DNS[0].Domain = evil
 	n.Routes[0].Interface = evil
-	for _, view := range []string{"2", "3"} {
+	for _, view := range []string{"2", "3", "4"} {
 		m := opened2(t, view, n, mg)
 		for range 40 {
 			m, _ = press(m, runes("j"))

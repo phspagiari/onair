@@ -87,7 +87,7 @@ type Model struct {
 	history       bool           // the Sensors panel shows history instead of current holders
 
 	view       viewID
-	vsel, vtop [numViews]int // views 2 and 3: selected line and first visible line, over titles and rows
+	vsel, vtop [numViews]int // posture views: selected line and first visible line, over titles and rows
 	post       posture
 
 	viaLast     time.Time           // when PIDs and attribution were last resolved together

@@ -22,11 +22,11 @@ const (
 	clockW   = 5 // "15:04"
 	tooSmall = "terminal too small"
 	keysHint = " tab panel · ↑↓ row · h %s · c copy · r refresh · q quit"
-	// Views 2 and 3 copy the row's hint, the text of its last Selected line.
-	keysNetwork    = " ↑↓ row · t tls check · c copy hint · r refresh · q quit"
-	keysManagement = " ↑↓ row · c copy hint · r refresh · q quit"
-	noteSep        = " · "
-	boxBorder      = 4 // two border columns and one column of padding each side
+	// The posture views copy the row's hint, the text of its last Selected line.
+	keysNetwork = " ↑↓ row · t tls check · c copy hint · r refresh · q quit"
+	keysPosture = " ↑↓ row · c copy hint · r refresh · q quit"
+	noteSep     = " · "
+	boxBorder   = 4 // two border columns and one column of padding each side
 )
 
 // View renders every panel as a line of exactly the terminal width at most, and never
@@ -75,7 +75,7 @@ func (m Model) header() string {
 	return padTo(line+strings.Repeat(" ", gap)+right, m.width)
 }
 
-// tabs are "1 Live  [2 Network]  3 Management"; compact names only the active view.
+// tabs are "1 Live  [2 Network]  3 Device  4 Browser"; compact names only the active view.
 func (m Model) tabs(compact bool) string {
 	parts := make([]string, numViews)
 	for v := range numViews {
@@ -100,8 +100,8 @@ func (m Model) footer() string {
 	switch m.view {
 	case viewNetwork:
 		keys = keysNetwork
-	case viewManagement:
-		keys = keysManagement
+	case viewDevice, viewBrowser:
+		keys = keysPosture
 	default:
 		hint := "history"
 		if m.history {

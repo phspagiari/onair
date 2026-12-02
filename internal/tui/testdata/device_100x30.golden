@@ -1,5 +1,5 @@
- onair · mbp    1 Live  2 Network  [3 Management]                                          10:00:00 
-╭ Management ──────────────────────────────────────────────────────────────────────────────────────╮
+ onair · mbp    1 Live  2 Network  [3 Device]  4 Browser                                   10:00:00 
+╭ Device ──────────────────────────────────────────────────────────────────────────────────────────╮
 │ ENROLLMENT                                                                                       │
 │   ● MDM  enrolled, user approved, DEP  mdm.example.com                                           │
 │ PROFILES                                                                                         │
@@ -9,11 +9,11 @@
 │ MANAGED DOMAINS                                                                                  │
 │     com.apple.dock                                                                               │
 │     com.example.agent                                                                            │
-│ SECURITY EXTENSIONS                                                                              │
-│   ● Security ext  com.example.edr.sysext  endpoint_security  activated enabled                   │
-│ BROWSER                                                                                          │
-│   ● Cloud managed  Chrome                                                                        │
-│   ● Extension      Example Clipper  all sites · user · Person 1                                  │
+│ ENDPOINT SECURITY                                                                                │
+│   ● Security ext  com.example.edr.sysext  activated enabled                                      │
+│ OTHER EXTENSIONS                                                                                 │
+│   ● camera extension  com.example.camera.cmio  activated enabled                                 │
+│                                                                                                  │
 │                                                                                                  │
 │                                                                                                  │
 │                                                                                                  │

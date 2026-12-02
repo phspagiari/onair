@@ -1,0 +1,30 @@
+ onair · mbp    1 Live  2 Network  3 Device  [4 Browser]                                   10:00:00 
+╭ Browser ─────────────────────────────────────────────────────────────────────────────────────────╮
+│ CLOUD MANAGEMENT                                                                                 │
+│   ● Cloud managed  Chrome                                                                        │
+│ EXTENSIONS                                                                                       │
+│ › ● Extension  Example Clipper  all sites · user · 3 profiles                                    │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────────────────────────╮
+│ Extension · Example Clipper                                                                      │
+│ id aaaabbbbccccddddeeeeffffgggghhhh                                                              │
+│ Chrome: Person 1, Work, Lab                                                                      │
+│ version 1.2.3                                                                                    │
+│ hint: chrome://extensions (or the browser's equivalent) → Remove; policy-installed extensions a… │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ↑↓ row · c copy hint · r refresh · q quit                                                          

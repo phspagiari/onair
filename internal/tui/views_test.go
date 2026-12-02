@@ -152,10 +152,18 @@ func testManagement() model.Management {
 		ManagedDomains: []string{"com.apple.dock", "com.example.agent"},
 		Extensions: []model.SystemExtension{
 			{Category: "endpoint_security", TeamID: "BBBBBBBBBB", BundleID: "com.example.edr.sysext", Version: "5.2.0/9", State: "activated enabled", Enabled: true, Active: true},
+			// Also a network extension (testNetwork lists the same bundle id): it shows in the
+			// Network view once and not in Device.
+			{Category: "endpoint_security", TeamID: "AAAAAAAAAA", BundleID: "com.example.proxy.nwextension", Name: "ExampleProxy", Version: "2.1/5", State: "activated enabled", Enabled: true, Active: true},
+			{Category: "cmio", TeamID: "CCCCCCCCCC", BundleID: "com.example.camera.cmio", Name: "Example Virtual Camera", Version: "1.0/1", State: "activated enabled", Enabled: true, Active: true},
 		},
 		Browsers: []model.BrowserManagement{{Browser: "com.google.Chrome", CloudManaged: true}},
 		BrowserExtensions: []model.BrowserExtension{
 			{Browser: "com.google.Chrome", Profile: "Person 1", ProfileDir: "Default", ID: "aaaabbbbccccddddeeeeffffgggghhhh", Name: "Example Clipper",
+				Version: "1.2.3", Source: "user", Enabled: true, AllSites: true},
+			{Browser: "com.google.Chrome", Profile: "Work", ProfileDir: "Profile 1", ID: "aaaabbbbccccddddeeeeffffgggghhhh", Name: "Example Clipper",
+				Version: "1.2.3", Source: "user", Enabled: true, AllSites: true},
+			{Browser: "com.google.Chrome", Profile: "Lab", ProfileDir: "Profile 2", ID: "aaaabbbbccccddddeeeeffffgggghhhh", Name: "Example Clipper",
 				Version: "1.2.3", Source: "user", Enabled: true, AllSites: true},
 		},
 	}
@@ -204,7 +212,7 @@ func TestNumberKeysSwitchViewsAndHeaderBracketsTheActiveOne(t *testing.T) {
 		key  string
 		want string
 	}{
-		{"2", "[2 Network]"}, {"3", "[3 Management]"}, {"1", "[1 Live]"},
+		{"2", "[2 Network]"}, {"3", "[3 Device]"}, {"4", "[4 Browser]"}, {"1", "[1 Live]"},
 	} {
 		m, _ = press(m, runes(c.key))
 		first := strings.Split(m.View(), "\n")[0]
@@ -219,7 +227,7 @@ func TestNumberKeysSwitchViewsAndHeaderBracketsTheActiveOne(t *testing.T) {
 
 func TestHeaderFitsAtEveryWidth(t *testing.T) {
 	for w := minWidth; w <= 120; w++ {
-		for _, key := range []string{"1", "2", "3"} {
+		for _, key := range []string{"1", "2", "3", "4"} {
 			m := newTest(&runner.Fake{})
 			m, _ = send(m, tea.WindowSizeMsg{Width: w, Height: 30})
 			m, _ = press(m, runes(key))
@@ -248,8 +256,8 @@ func TestLiveKeysKeepTheirMeaning(t *testing.T) {
 	}
 }
 
-func TestTabAndHDoNothingInViews2And3(t *testing.T) {
-	for _, to := range []string{"2", "3"} {
+func TestTabAndHDoNothingInThePostureViews(t *testing.T) {
+	for _, to := range []string{"2", "3", "4"} {
 		m, _ := opened(t, 100, 30, to, nil)
 		before := m
 		for _, k := range []tea.KeyMsg{{Type: tea.KeyTab}, {Type: tea.KeyShiftTab}, runes("h")} {
@@ -266,7 +274,7 @@ func TestTabAndHDoNothingInViews2And3(t *testing.T) {
 }
 
 func TestQuitFromEveryView(t *testing.T) {
-	for _, to := range []string{"1", "2", "3"} {
+	for _, to := range []string{"1", "2", "3", "4"} {
 		m := newTest(&runner.Fake{})
 		m, _ = press(m, runes(to))
 		_, cmd := press(m, runes("q"))
@@ -290,7 +298,11 @@ func TestFooterHintChangesPerView(t *testing.T) {
 	}
 	m, _ = press(m, runes("3"))
 	if f := footer(m); strings.Contains(f, "tls") || !strings.Contains(f, "r refresh") {
-		t.Errorf("Management footer = %q", f)
+		t.Errorf("Device footer = %q", f)
+	}
+	m, _ = press(m, runes("4"))
+	if f := footer(m); strings.Contains(f, "tls") || !strings.Contains(f, "c copy hint") || !strings.Contains(f, "r refresh") {
+		t.Errorf("Browser footer = %q", f)
 	}
 	m, _ = press(m, runes("1"))
 	if f := footer(m); strings.Contains(f, "tls") || !strings.Contains(f, "h history") {
@@ -321,14 +333,16 @@ func TestPostureLoadsOnFirstOpenOnly(t *testing.T) {
 		t.Fatalf("first open: cmd %v inflight %v", cmd != nil, m.post.inflight)
 	}
 	first := m.post.seq
-	if _, cmd := press(m, runes("3")); cmd != nil {
-		t.Error("opening the other view while the load is on its way must not start another")
+	for _, key := range []string{"3", "4"} {
+		if _, cmd := press(m, runes(key)); cmd != nil {
+			t.Errorf("opening view %s while the load is on its way must not start another", key)
+		}
 	}
 	m, _ = send(m, cmd())
 	if !m.post.loaded || m.post.inflight {
 		t.Fatalf("after the result: %+v", m.post)
 	}
-	for _, key := range []string{"1", "3", "2"} {
+	for _, key := range []string{"1", "3", "4", "2"} {
 		var c tea.Cmd
 		if m, c = press(m, runes(key)); c != nil {
 			t.Errorf("reopening via %s started a load", key)
@@ -428,21 +442,29 @@ func TestPostureReloadsEveryMinuteOnlyWhileAPostureViewIsVisible(t *testing.T) {
 	if m.post.seq != seq+2 {
 		t.Error("an old posture must reload on the next tick once a posture view is visible")
 	}
+	m, _ = send(m, postureMsg{seq: m.post.seq, net: testNetwork(), mgmt: testManagement()})
+	m, _ = press(m, runes("4"))
+	tick(2 * time.Minute)
+	if m.post.seq != seq+3 {
+		t.Error("an old posture must reload on the next tick while the Browser view is visible")
+	}
 }
 
 func TestRefreshInPostureViewsReloadsPostureNotTheSensors(t *testing.T) {
-	m, _ := opened(t, 100, 30, "3", nil)
-	for i := range m.timers {
-		m.timers[i].inflight = false
-	}
-	seq := m.post.seq
-	m, cmd := press(m, runes("r"))
-	if cmd == nil || m.post.seq != seq+1 {
-		t.Fatalf("r: cmd %v seq %d", cmd != nil, m.post.seq)
-	}
-	for i, tm := range m.timers {
-		if tm.inflight {
-			t.Errorf("collector %d was restarted by r in view 3", i)
+	for _, to := range []string{"2", "3", "4"} {
+		m, _ := opened(t, 100, 30, to, nil)
+		for i := range m.timers {
+			m.timers[i].inflight = false
+		}
+		seq := m.post.seq
+		m, cmd := press(m, runes("r"))
+		if cmd == nil || m.post.seq != seq+1 {
+			t.Fatalf("view %s r: cmd %v seq %d", to, cmd != nil, m.post.seq)
+		}
+		for i, tm := range m.timers {
+			if tm.inflight {
+				t.Errorf("collector %d was restarted by r in view %s", i, to)
+			}
 		}
 	}
 }
@@ -450,24 +472,31 @@ func TestRefreshInPostureViewsReloadsPostureNotTheSensors(t *testing.T) {
 // ---- selection and the Selected strip
 
 func TestRowKeysMoveOverRowsOnly(t *testing.T) {
-	m, _ := opened(t, 100, 30, "3", nil)
-	var seen []string
-	for range 14 {
-		seen = append(seen, m.selectedRow().Cells[0])
-		m, _ = press(m, runes("j"))
-	}
-	if seen[0] != "MDM" || seen[1] != "Example Corp MDM" || seen[2] != "Wi-Fi" {
-		t.Errorf("selection order = %q", seen)
-	}
-	last := seen[len(seen)-1]
-	if last != "Extension" {
-		t.Errorf("down past the end ends on %q, want the last row", last)
-	}
-	for range 20 {
-		m, _ = press(m, tea.KeyMsg{Type: tea.KeyUp})
-	}
-	if got := m.selectedRow().Cells[0]; got != "MDM" {
-		t.Errorf("up past the top ends on %q", got)
+	for _, c := range []struct{ to, first, last string }{
+		{"3", "MDM", "camera extension"},
+		{"4", "Cloud managed", "Extension"},
+	} {
+		m, _ := opened(t, 100, 30, c.to, nil)
+		var seen []string
+		for range 20 {
+			seen = append(seen, m.selectedRow().Cells[0])
+			m, _ = press(m, runes("j"))
+		}
+		if seen[0] != c.first {
+			t.Errorf("view %s: first selected = %q, want %q", c.to, seen[0], c.first)
+		}
+		if c.to == "3" && (seen[1] != "Example Corp MDM" || seen[2] != "Wi-Fi") {
+			t.Errorf("view %s: selection order = %q", c.to, seen)
+		}
+		if got := m.selectedRow().Cells[0]; got != c.last {
+			t.Errorf("view %s: down past the end ends on %q, want %q", c.to, got, c.last)
+		}
+		for range 30 {
+			m, _ = press(m, tea.KeyMsg{Type: tea.KeyUp})
+		}
+		if got := m.selectedRow().Cells[0]; got != c.first {
+			t.Errorf("view %s: up past the top ends on %q, want %q", c.to, got, c.first)
+		}
 	}
 }
 
@@ -493,25 +522,54 @@ func TestStripShowsDetailAndHintLast(t *testing.T) {
 	}
 }
 
-// The BROWSER section is the last of the Management view: moving down reaches its rows,
-// with their detail and hint in the Selected strip.
-func TestManagementViewScrollsToTheBrowserSection(t *testing.T) {
-	m, _ := opened(t, 100, 30, "3", nil)
+// EXTENSIONS is the last section of the Browser view: moving down reaches its row, one
+// for the extension however many profiles it is in, with detail and hint in the strip.
+func TestBrowserViewScrollsToTheExtensionsSection(t *testing.T) {
+	m, _ := opened(t, 100, 30, "4", nil)
+	if v := m.View(); !strings.Contains(v, "CLOUD MANAGEMENT") || strings.Contains(v, "ENROLLMENT") {
+		t.Errorf("the Browser view opens on CLOUD MANAGEMENT, never on device sections:\n%s", v)
+	}
 	for m.selectedRow().Cells[0] != "Extension" {
 		m, _ = press(m, runes("j"))
 	}
 	v := m.View()
 	for _, want := range []string{
-		"BROWSER", "Cloud managed", "Chrome",
-		"Example Clipper  all sites · user · Person 1",
+		"EXTENSIONS", "Cloud managed", "Chrome",
+		"Example Clipper  all sites · user · 3 profiles",
 		"id aaaabbbbccccddddeeeeffffgggghhhh",
-		"browser Chrome",
+		"Chrome: Person 1, Work, Lab",
 		"version 1.2.3",
 		"hint: chrome://extensions (or the browser's equivalent) → Remove",
 	} {
 		if !strings.Contains(v, want) {
 			t.Errorf("view lacks %q:\n%s", want, v)
 		}
+	}
+	if n := strings.Count(v, "Example Clipper  all sites"); n != 1 {
+		t.Errorf("the extension has %d rows, want 1:\n%s", n, v)
+	}
+}
+
+// An extension that is also a network provider shows in Network and not in Device; a
+// camera extension shows in Device, labelled.
+func TestDeviceAndNetworkSplitTheExtensions(t *testing.T) {
+	const moved = "com.example.proxy.nwextension"
+	d, _ := opened(t, 200, 60, "3", nil)
+	dv := d.View()
+	if strings.Contains(dv, moved) {
+		t.Errorf("the moved extension is still in Device:\n%s", dv)
+	}
+	for _, want := range []string{"ENDPOINT SECURITY", "com.example.edr.sysext", "OTHER EXTENSIONS", "camera extension", "com.example.camera.cmio"} {
+		if !strings.Contains(dv, want) {
+			t.Errorf("Device lacks %q:\n%s", want, dv)
+		}
+	}
+	if strings.Contains(dv, "Chrome") || strings.Contains(dv, "CLOUD MANAGEMENT") {
+		t.Errorf("Device shows browser rows:\n%s", dv)
+	}
+	n, _ := opened(t, 200, 60, "2", nil)
+	if c := strings.Count(n.View(), moved); c != 1 {
+		t.Errorf("the moved extension shows %d times in Network, want 1:\n%s", c, n.View())
 	}
 }
 
@@ -650,7 +708,7 @@ func TestTLSCheckOnlyOnTInTheNetworkView(t *testing.T) {
 	m = settle(m, cmd, 3)
 	quiet("a row key")
 	// t where it does not belong.
-	for _, to := range []string{"1", "3"} {
+	for _, to := range []string{"1", "3", "4"} {
 		m, cmd = press(m, runes(to))
 		m = settle(m, cmd, 3)
 		if m, cmd = press(m, runes("t")); cmd != nil {
@@ -815,10 +873,18 @@ func TestViewGoldenNetworkConfigurations(t *testing.T) {
 	checkGolden(t, "network_configurations_100x30", m.View(), 100, 30)
 }
 
-func TestViewGoldenManagement(t *testing.T) {
+func TestViewGoldenDevice(t *testing.T) {
 	m, _ := opened(t, 100, 30, "3", nil)
 	m, _ = press(m, runes("j"))
-	checkGolden(t, "management_100x30", m.View(), 100, 30)
+	checkGolden(t, "device_100x30", m.View(), 100, 30)
+}
+
+func TestViewGoldenBrowser(t *testing.T) {
+	m, _ := opened(t, 100, 30, "4", nil)
+	for m.selectedRow().Cells[0] != "Extension" {
+		m, _ = press(m, runes("j"))
+	}
+	checkGolden(t, "browser_100x30", m.View(), 100, 30)
 }
 
 // ---- width and height at every size
@@ -836,7 +902,7 @@ func TestPostureViewsFitEverySize(t *testing.T) {
 
 	for _, sz := range [][2]int{{40, 16}, {41, 17}, {55, 20}, {79, 23}, {80, 24}, {100, 30}, {120, 40}, {200, 60}} {
 		w, h := sz[0], sz[1]
-		for _, to := range []string{"2", "3"} {
+		for _, to := range []string{"2", "3", "4"} {
 			for _, state := range []string{"loading", "loaded", "tls", "running", "hostile"} {
 				m := New(&runner.Fake{}, procs.NewResolver(), Options{Now: func() time.Time { return t0 }, Host: "mbp"})
 				m, _ = send(m, tea.WindowSizeMsg{Width: w, Height: h})
@@ -893,7 +959,21 @@ func TestPanelIndicatorShowsWhenClipped(t *testing.T) {
 func TestViewRendersTheRowsPackage(t *testing.T) {
 	m, _ := opened(t, 200, 60, "2", nil)
 	v := m.View()
-	for _, s := range rows.Network(testNetwork(), t0.Location()) {
+	checkRowsShown(t, v, rows.Network(testNetwork(), t0.Location(), testManagement()))
+}
+
+func TestDeviceAndBrowserViewsRenderTheRowsPackage(t *testing.T) {
+	m, _ := opened(t, 200, 60, "3", nil)
+	checkRowsShown(t, m.View(), rows.Device(testManagement(), testNetwork()))
+	m, _ = press(m, runes("4"))
+	checkRowsShown(t, m.View(), rows.Browser(testManagement()))
+}
+
+// checkRowsShown fails for each section title and row the view lacks, apart from the
+// TLS section, whose rows the view replaces before the first check.
+func checkRowsShown(t *testing.T, v string, secs []rows.Section) {
+	t.Helper()
+	for _, s := range secs {
 		if !strings.Contains(v, s.Title) {
 			t.Errorf("section %q missing", s.Title)
 		}
@@ -904,6 +984,49 @@ func TestViewRendersTheRowsPackage(t *testing.T) {
 			if !strings.Contains(v, r.Cells[len(r.Cells)-1]) {
 				t.Errorf("row %v missing from the view", r.Cells)
 			}
+		}
+	}
+}
+
+// ---- keys
+
+func TestKeys3And4OpenDeviceAndBrowser(t *testing.T) {
+	m, _ := opened(t, 100, 30, "2", nil)
+	for _, c := range []struct {
+		key  string
+		want viewID
+	}{{"3", viewDevice}, {"4", viewBrowser}, {"2", viewNetwork}, {"4", viewBrowser}, {"3", viewDevice}, {"1", viewLive}} {
+		m, _ = press(m, runes(c.key))
+		if m.view != c.want {
+			t.Errorf("after %s the view is %d (%s), want %d (%s)", c.key, m.view, viewNames[m.view], c.want, viewNames[c.want])
+		}
+	}
+	if viewNames[viewDevice] != "Device" || viewNames[viewBrowser] != "Browser" || numViews != 4 {
+		t.Errorf("views = %v (%d)", viewNames, numViews)
+	}
+}
+
+// Key 5 is bound to nothing: not in Live, not in any posture view.
+func TestKey5ChangesNothing(t *testing.T) {
+	for _, to := range []string{"1", "2", "3", "4"} {
+		var m Model
+		if to == "1" {
+			m = fixture(100, 30)
+		} else {
+			m, _ = opened(t, 100, 30, to, nil)
+		}
+		m, _ = press(m, runes("j")) // a moved selection must survive too
+		before, frame := m, m.View()
+		after, cmd := press(m, runes("5"))
+		if cmd != nil {
+			t.Errorf("from view %s: 5 returned a command", to)
+		}
+		if after.view != before.view || after.vsel != before.vsel || after.vtop != before.vtop ||
+			after.focus != before.focus || after.history != before.history || after.post.seq != before.post.seq {
+			t.Errorf("from view %s: 5 changed the model", to)
+		}
+		if got := after.View(); got != frame {
+			t.Errorf("from view %s: 5 changed the frame:\n%s\nwas:\n%s", to, got, frame)
 		}
 	}
 }

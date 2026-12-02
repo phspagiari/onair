@@ -14,29 +14,31 @@ import (
 	"github.com/phspagiari/onair/internal/rows"
 )
 
-// The Network and Management views (2 and 3) show the posture of the Mac: what sits in
-// the traffic path and what is managed. Both read one collect.Posture result.
+// The Network, Device and Browser views (2 to 4) show the posture of the Mac: what sits
+// in the traffic path, how the device is managed and what its browsers run. All three
+// read one collect.Posture result.
 
 type viewID int
 
 const (
 	viewLive viewID = iota
 	viewNetwork
-	viewManagement
+	viewDevice
+	viewBrowser
 	numViews
 )
 
-var viewNames = [numViews]string{"Live", "Network", "Management"}
+var viewNames = [numViews]string{"Live", "Network", "Device", "Browser"}
 
 const (
-	postureEvery  = 60 * time.Second // reload while view 2 or 3 is visible
-	stripContent  = 5                // content lines of the Selected strip in view 2 and 3 ...
+	postureEvery  = 60 * time.Second // reload while a posture view is visible
+	stripContent  = 5                // content lines of the Selected strip in the posture views ...
 	stripShort    = 3                // ... and when the terminal is short
 	stripTallFrom = 26               // terminal height from which the tall strip is used
 	hintPrefix    = "hint: "
 )
 
-// posture is the state of views 2 and 3.
+// posture is the state of the posture views (2 to 4).
 type posture struct {
 	loaded   bool // a result arrived; until then the panels say loading…
 	inflight bool
@@ -117,7 +119,7 @@ func (m *Model) onTLS(msg tlsMsg) {
 	m.post.net.TLS, m.post.net.TLSCheckedAt = msg.results, msg.at
 }
 
-// setView switches the view. The first time view 2 or 3 opens, the posture loads.
+// setView switches the view. The first time a posture view opens, the posture loads.
 func (m *Model) setView(v viewID) tea.Cmd {
 	m.view = v
 	if v != viewLive && !m.post.loaded && !m.post.inflight {
@@ -126,7 +128,7 @@ func (m *Model) setView(v viewID) tea.Cmd {
 	return nil
 }
 
-// postureTick reloads the posture once a minute while view 2 or 3 is visible.
+// postureTick reloads the posture once a minute while a posture view is visible.
 func (m *Model) postureTick(now time.Time) tea.Cmd {
 	if m.view == viewLive || m.post.inflight || now.Sub(m.post.last) < postureEvery {
 		return nil
@@ -134,7 +136,7 @@ func (m *Model) postureTick(now time.Time) tea.Cmd {
 	return m.postureCmd()
 }
 
-// viewKey handles the keys of views 2 and 3: tab, shift+tab and h do nothing there.
+// viewKey handles the keys of the posture views: tab, shift+tab and h do nothing there.
 func (m *Model) viewKey(k string) tea.Cmd {
 	switch k {
 	case "up", "k":
@@ -162,10 +164,13 @@ func (m Model) sections() []rows.Section {
 	if !m.post.loaded {
 		return nil
 	}
-	if m.view == viewManagement {
-		return rows.Management(m.post.mgmt)
+	switch m.view {
+	case viewDevice:
+		return rows.Device(m.post.mgmt, m.post.net)
+	case viewBrowser:
+		return rows.Browser(m.post.mgmt)
 	}
-	secs := rows.Network(m.post.net, m.opt.Now().Location())
+	secs := rows.Network(m.post.net, m.opt.Now().Location(), m.post.mgmt)
 	for i := range secs {
 		if secs[i].Title == rows.TitleTLS {
 			secs[i].Rows = m.tlsRows(secs[i].Rows)
@@ -197,7 +202,7 @@ func (m Model) selectedRow() rows.Row {
 	return rows.Row{}
 }
 
-// stripLines is the number of content lines of the Selected strip in view 2 and 3.
+// stripLines is the number of content lines of the Selected strip in the posture views.
 func (m Model) stripLines() int {
 	if m.height >= stripTallFrom {
 		return stripContent
@@ -205,7 +210,7 @@ func (m Model) stripLines() int {
 	return stripShort
 }
 
-// panelHeight is the height, border included, of the panel of view 2 or 3.
+// panelHeight is the height, border included, of the panel of a posture view.
 func (m Model) panelHeight() int {
 	return max(m.height-2-(m.stripLines()+border), border+1)
 }

@@ -9,7 +9,7 @@ import (
 	"github.com/phspagiari/onair/internal/rows"
 )
 
-// The section list is the body of the Network and Management views: one scrollable
+// The section list is the body of the posture views (Network, Device, Browser): one scrollable
 // panel of titled groups of rows. A flat index runs over every line, titles included;
 // the selection only ever rests on a row.
 

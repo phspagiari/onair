@@ -185,7 +185,9 @@ func (m *Model) key(k string) tea.Cmd {
 	case "2":
 		return m.setView(viewNetwork)
 	case "3":
-		return m.setView(viewManagement)
+		return m.setView(viewDevice)
+	case "4":
+		return m.setView(viewBrowser)
 	}
 	if m.view != viewLive {
 		return m.viewKey(k)

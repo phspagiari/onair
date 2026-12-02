@@ -1,9 +1,9 @@
- onair · mbp    1 Live  [2 Network]  3 Management                                          10:00:00 
+ onair · mbp    1 Live  [2 Network]  3 Device  4 Browser                                   10:00:00 
 ╭ Network ─────────────────────────────────────────────────────────────────────────────────────────╮
 │ IN THE PATH                                                                                      │
 │ › ○ System proxy     none                                                                        │
 │   ○ VPN              Corp VPN                        Disconnected  (com.example.vpn)             │
-│   ● Network ext      com.example.proxy.nwextension   activated enabled                           │
+│   ● Network ext      com.example.proxy.nwextension   activated enabled · endpoint security       │
 │   ● Network ext      com.example.filter.nwextension  activated enabled                           │
 │   ● Managed payload  com.apple.webcontent-filter                                                 │
 │ TRUST                                                                                            │
