@@ -86,16 +86,8 @@ type group struct {
 	procs    map[string]bool
 }
 
-// Resolve finds the one running application query names. Processes are grouped by the
-// outermost bundle their executable sits in; a group matches when query equals its
-// bundle id, its name, or the basename of any of its executables, ignoring case.
-// No match, or more than one, is an error; the several-match error lists every
-// candidate and never picks one.
-func Resolve(query string, ps []procs.Proc, bundleID func(dir string) string) (App, error) {
-	q := strings.TrimSpace(query)
-	if q == "" {
-		return App{}, fmt.Errorf("no application given")
-	}
+// groupsOf groups processes by the outermost bundle their executable sits in.
+func groupsOf(ps []procs.Proc, bundleID func(dir string) string) map[string]*group {
 	if bundleID == nil {
 		bundleID = func(string) string { return "" }
 	}
@@ -114,37 +106,24 @@ func Resolve(query string, ps []procs.Proc, bundleID func(dir string) string) (A
 		g.pids = append(g.pids, p.PID)
 		g.procs[path.Base(p.Exe)] = true
 	}
-	var matched []*group
-	for _, g := range groups {
-		if g.matches(q) {
-			matched = append(matched, g)
+	return groups
+}
+
+// sortGroups orders groups by name, then by directory.
+func sortGroups(gs []*group) {
+	sort.Slice(gs, func(i, j int) bool {
+		if gs[i].name != gs[j].name {
+			return gs[i].name < gs[j].name
 		}
-	}
-	sort.Slice(matched, func(i, j int) bool {
-		if matched[i].name != matched[j].name {
-			return matched[i].name < matched[j].name
-		}
-		return matched[i].dir < matched[j].dir
+		return gs[i].dir < gs[j].dir
 	})
-	switch len(matched) {
-	case 0:
-		return App{}, fmt.Errorf("no running app matches %q", q)
-	case 1:
-	default:
-		cands := make([]string, len(matched))
-		for i, g := range matched {
-			id := g.bundleID
-			if id == "" {
-				id = g.dir
-			}
-			cands[i] = fmt.Sprintf("%s (%s)", g.name, id)
-		}
-		return App{}, fmt.Errorf("several running apps match %q: %s", q, strings.Join(cands, ", "))
-	}
-	g := matched[0]
-	sort.Ints(g.pids)
-	// A process name another running bundle also uses (a shared updater or crash
-	// handler) cannot tell this app's flows from that bundle's, so it is left out.
+}
+
+// app turns g into an App. A process name another running bundle also uses (a shared
+// updater or crash handler) cannot tell this app's flows from that bundle's, so it is
+// left out of Processes.
+func (g *group) app(groups map[string]*group, query string) App {
+	pids := sortedPIDs(g.pids)
 	elsewhere := map[string]bool{}
 	for _, o := range groups {
 		if o == g {
@@ -161,7 +140,63 @@ func Resolve(query string, ps []procs.Proc, bundleID func(dir string) string) (A
 		}
 	}
 	sort.Strings(names)
-	return App{Query: query, BundleID: g.bundleID, Name: g.name, Path: g.dir, PIDs: g.pids, Processes: names}, nil
+	return App{Query: query, BundleID: g.bundleID, Name: g.name, Path: g.dir, PIDs: pids, Processes: names}
+}
+
+// Resolve finds the one running application query names. Processes are grouped by the
+// outermost bundle their executable sits in; a group matches when query equals its
+// bundle id, its name, or the basename of any of its executables, ignoring case.
+// No match, or more than one, is an error; the several-match error lists every
+// candidate and never picks one.
+func Resolve(query string, ps []procs.Proc, bundleID func(dir string) string) (App, error) {
+	q := strings.TrimSpace(query)
+	if q == "" {
+		return App{}, fmt.Errorf("no application given")
+	}
+	groups := groupsOf(ps, bundleID)
+	var matched []*group
+	for _, g := range groups {
+		if g.matches(q) {
+			matched = append(matched, g)
+		}
+	}
+	sortGroups(matched)
+	switch len(matched) {
+	case 0:
+		return App{}, fmt.Errorf("no running app matches %q", q)
+	case 1:
+	default:
+		cands := make([]string, len(matched))
+		for i, g := range matched {
+			id := g.bundleID
+			if id == "" {
+				id = g.dir
+			}
+			cands[i] = fmt.Sprintf("%s (%s)", g.name, id)
+		}
+		return App{}, fmt.Errorf("several running apps match %q: %s", q, strings.Join(cands, ", "))
+	}
+	return matched[0].app(groups, query), nil
+}
+
+// List is every running application in ps that is an .app bundle: one App per outermost
+// .app, grouped and named as Resolve does, sorted by name and then by path. A process
+// outside any .app (a daemon, a system extension) is not listed. Query is empty. The
+// result is never nil.
+func List(ps []procs.Proc, bundleID func(dir string) string) []App {
+	groups := groupsOf(ps, bundleID)
+	var gs []*group
+	for _, g := range groups {
+		if g.bundle && strings.HasSuffix(g.dir, ".app") {
+			gs = append(gs, g)
+		}
+	}
+	sortGroups(gs)
+	out := make([]App, 0, len(gs))
+	for _, g := range gs {
+		out = append(out, g.app(groups, ""))
+	}
+	return out
 }
 
 func (g *group) matches(q string) bool {
@@ -398,6 +433,12 @@ func Expose(ctx context.Context, r runner.Runner, query string, in Inputs) (mode
 	if err != nil {
 		return model.AppExposure{}, err
 	}
+	return ExposeApp(ctx, r, app, in), nil
+}
+
+// ExposeApp assembles the exposure of app, already resolved (by Resolve or List): its
+// sockets, the configurations that name it, each agent's verdict and its hosts.
+func ExposeApp(ctx context.Context, r runner.Runner, app App, in Inputs) model.AppExposure {
 	socks, socksErr := Sockets(ctx, r, app.PIDs, in)
 	target := agents.Target{BundleID: app.BundleID, Name: app.Name, Processes: app.Processes}
 	// A partial socket list (some processes hidden from lsof) adds notes, never a verdict.
@@ -417,7 +458,7 @@ func Expose(ctx context.Context, r runner.Runner, query string, in Inputs) (mode
 		hosts = []string{}
 	}
 	return model.AppExposure{
-		Query:             query,
+		Query:             app.Query,
 		BundleID:          app.BundleID,
 		Name:              app.Name,
 		PIDs:              app.PIDs,
@@ -429,5 +470,5 @@ func Expose(ctx context.Context, r runner.Runner, query string, in Inputs) (mode
 		AgentsErr:         strings.Join(detectErrs, "; "),
 		Hosts:             hosts,
 		TLS:               []model.TLSResult{},
-	}, nil
+	}
 }
