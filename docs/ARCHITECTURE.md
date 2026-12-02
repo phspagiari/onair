@@ -32,10 +32,10 @@ flowchart LR
     files --> procs & browser & others
     collect["internal/collect<br/>model.Snapshot"]
     sensors & procs & browser & others --> collect
-    rows["internal/rows<br/>Network · Management rows"]
+    rows["internal/rows<br/>Network · Device · Browser rows"]
     collect --> rows
     status["internal/status<br/>text · JSON"]
-    tui["internal/tui<br/>Live · Network · Management"]
+    tui["internal/tui<br/>Live · Network · Device · Browser"]
     rows --> status & tui
     collect --> status
     sensors & procs & browser & others --> tui
@@ -55,7 +55,7 @@ flowchart LR
 | `internal/management` | MDM enrollment, configuration profiles, managed preference domains |
 | `internal/network` | Proxy, VPN, DNS, routes, tunnels, firewall, extra CAs, managed payloads, and the TLS check |
 | `internal/collect` | Runs every collector once and assembles a `model.Snapshot` |
-| `internal/rows` | The Network and Management rows, with all of their wording |
+| `internal/rows` | The Network, Device and Browser rows, with all of their wording |
 | `internal/status` | `onair status` as text or JSON |
 | `internal/tui` | The live view: a Bubble Tea model over the same collectors |
 | `internal/model` | Shared types; no logic beyond kind labels |
@@ -262,19 +262,32 @@ decoder's message, which could quote the file. A canary test asserts the token
 appears nowhere in the snapshot, the rows or the JSON. Arc and Chromium have no policy
 file read, and the Edge and Brave keys are unverified.
 
-The Management view shows an enabled, non-component extension only when it can
-read every site or was installed or listed by policy. `--json` carries every
-extension, disabled ones and single-site grants included, with its `hosts`.
+The Browser view shows an enabled, non-component extension only when it can
+read every site or was installed or listed by policy. It shows one row per
+browser and extension id, however many profiles the extension is in, with the
+profile count; the Selected strip names the profiles. If the profiles differ in
+source, the row shows the most privileged (`policy`, `external`, `developer`,
+`user`, then any other) and the detail lists the rest (`also user`). `--json`
+carries every extension, disabled ones and single-site grants included, with
+its `hosts`.
 
 ## The row model
 
-The Network and Management sections are built once, in `internal/rows`, as
+The Network, Device and Browser sections are built once, in `internal/rows`, as
 titled sections of rows. A row has a marker (`●` on, `○` off, `?` unknown, or
 none), one to three cells, up to three detail lines for the Selected strip,
 and an optional hint. `onair status` prints those rows as text; the live view
 lays out the same rows in columns. Wording changes in one place and both
 outputs follow. A source that could not be read becomes a `?` row with its
 error; a list is `none` only when it was read and is empty.
+
+A system extension that has a network role is shown in the Network view and
+not in the Device view. One function, `movedToNetwork` in `internal/rows`,
+decides it, by exact bundle id: the extension is the provider of a Network
+Extension configuration, or the network part keeps it in the traffic path.
+Network and Device both call it, so an extension is never in both views and
+never in neither. `rows.Management`, the old single view, remains only as a
+deprecated wrapper for tests in other packages.
 
 The Live view's own panels (sensors, sharing, listeners) are drawn from the
 model directly, with the shared strings in `internal/format`.

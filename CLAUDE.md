@@ -4,8 +4,8 @@ onair is a read-only macOS terminal tool, written in Go with Bubble Tea and
 Lip Gloss. It shows which applications hold the camera, microphone, screen
 capture and system audio, which sharing services are on, which TCP ports are
 listening, what can sit in the machine's network path, and how the Mac is
-managed. `onair` opens a live view with three screens (`1` Live, `2` Network,
-`3` Management); `onair status [--json] [--tls] [--backfill <duration>]`
+managed. `onair` opens a live view with four screens (`1` Live, `2` Network,
+`3` Device, `4` Browser); `onair status [--json] [--tls] [--backfill <duration>]`
 prints one snapshot; `onair --version` prints the version.
 
 Read [README.md](README.md) for what it shows and [docs/](docs/) for how it
@@ -31,7 +31,7 @@ All code is under `internal/`, one package per source or concern, plus
   and a browser instance, for Chromium-family browsers.
 - `internal/collect` — runs every collector once and assembles a
   `model.Snapshot`.
-- `internal/rows` — turns the Network and Management parts of a snapshot into
+- `internal/rows` — turns a snapshot into the Network, Device and Browser
   display rows; `status` and the TUI share it, so the wording lives only there.
 - `internal/status` — renders a snapshot for `onair status`, as text or JSON.
 - `internal/tui` — the live view, a Bubble Tea model over the same collectors.
@@ -99,7 +99,7 @@ there, though the tool itself only works on macOS.
 - **Strings from outside pass through `format.Clean` before display.** A name, a
   certificate issuer or an error text can carry terminal escape sequences. `--json`
   stays unfiltered.
-- **Shared wording lives in `internal/rows`.** Change a Network or Management
+- **Shared wording lives in `internal/rows`.** Change a Network, Device or Browser
   label there, once.
 - **No new module without an issue.** The dependency set is small on purpose.
 - **No `.html` is committed**, and `.gitignore` excludes them. Stage files by

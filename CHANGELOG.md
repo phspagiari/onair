@@ -7,6 +7,13 @@ the binary reports is stamped from the tag at build time.
 
 ## [Unreleased]
 
+### Changed
+
+- The Management view is split into Device (`3`) and Browser (`4`). A system
+  extension with a network role shows only in Network. A browser extension
+  shows once per browser, with a profile count. `status` prints NETWORK,
+  DEVICE and BROWSER; `--json` is unchanged.
+
 ## [0.1.0] — 2026-12-02
 
 The initial feature set.

@@ -23,7 +23,7 @@ what can sit in its network path and how it is managed. It changes none of it.</
 
 <p>
 <a href="#quickstart">Quickstart</a> ·
-<a href="#the-three-views">Views</a> ·
+<a href="#the-views">Views</a> ·
 <a href="#how-it-works">How it works</a> ·
 <a href="#limits">Limits</a> ·
 <a href="SECURITY.md">Security</a>
@@ -70,13 +70,16 @@ NETWORK
   ○ Firewall         off
     TLS check        not run (use --tls)
 
-MANAGEMENT
+DEVICE
   ● MDM              enrolled, user approved, not DEP  mdm.example.com
     Profiles         12  (11 not removable)
     Managed domains  13
-  ● Security ext     com.example.edr.agent  endpoint_security  activated enabled
-  ● Cloud managed    Chrome
-  ● Extension        Example Clipper  all sites · user · Person 1
+  ● Security ext     com.example.edr.agent  activated enabled
+  ○ System ext       none
+
+BROWSER
+  ● Cloud managed  Chrome
+  ● Extension      Example Clipper  all sites · user · 1 profile
 ```
 
 Every name above is invented; the screens in this README are adapted from the test suite's
@@ -142,18 +145,18 @@ onair status --tls     # with the TLS check (the only network connection onair m
 (`--backfill 30m`, `--backfill 48h`). The live view comes up at once and fills its history
 afterwards: twelve hours of log take seconds to read.
 
-| Key | Live view | Network and Management views |
+| Key | Live view | Network, Device and Browser views |
 |---|---|---|
-| `1` `2` `3` | Switch view | Switch view |
+| `1` `2` `3` `4` | Switch view | Switch view |
 | `tab` / `shift+tab` | Move between panels | — |
 | `↑` `↓` (or `k` `j`) | Move the selection | Move the selection |
 | `h` | Toggle current holders and history in the Sensors panel | — |
 | `c` | Copy the "to drop" command or setting | Copy the hint |
 | `t` | — | Run the TLS check (Network view only) |
-| `r` | Refresh every panel now | Reload the network and management sources now |
+| `r` | Refresh every panel now | Reload the network, device and browser sources now |
 | `q` / `ctrl+c` | Quit | Quit |
 
-## The three views
+## The views
 
 ### Live (`1`)
 
@@ -207,13 +210,18 @@ TRUST
 onair also reads the Network Extension configuration store and shows each content filter, app
 tunnel and DNS proxy configuration: whether it is enabled, the provider, whether a configuration
 profile installed it and from which organisation, the owning app, and its per-app list. The system
-extension row gains the role its configuration gives it. VPN configurations appear in the JSON
+extension row gains the role its configuration gives it. A system extension with a network role
+(the provider of one of those configurations, or one onair keeps in the path by its name) is shown
+here only, never in the Device view; its row also names its other category, for example
+`activated enabled · app tunnel · endpoint security`. VPN configurations appear in the JSON
 only (`network.configurations`), because VPNs already show from `scutil --nc list`.
 
-### Management (`3`)
+### Device (`3`)
 
 How the Mac is managed: MDM enrollment and its server, configuration profiles (name, organisation,
-payload types), managed preference domains, and security system extensions.
+payload types), managed preference domains, and the system extensions that are not in the network
+path. Endpoint security clients are listed under `ENDPOINT SECURITY`; every other extension
+(a camera extension, a driver) under `OTHER EXTENSIONS`, with a short label for its category.
 
 ```text
 ENROLLMENT
@@ -221,23 +229,32 @@ ENROLLMENT
 PROFILES
     Example Corp MDM      Example Corp  2 payloads
     Wi-Fi                 Example Corp  1 payload
+ENDPOINT SECURITY
+  ● Security ext  com.example.edr.agent  activated enabled
 ```
 
-A `BROWSER` section covers Chromium-family browsers (Chrome, Edge, Brave, Arc, Chromium). It shows
-which browsers are enrolled in cloud management, and each enabled extension that can read every
-site or was installed by policy. End-to-end encrypted messengers, such as WhatsApp Web, and web mail
-are plaintext inside the page, so an extension with access to every site can read them, and one
-force-installed by policy can be added by an organisation at any time. `onair status --json` lists
-every extension with the sites it can reach.
+### Browser (`4`)
+
+What the Chromium-family browsers (Chrome, Edge, Brave, Arc, Chromium) are doing for whoever
+manages them. `CLOUD MANAGEMENT` has a row for each browser enrolled in cloud management, a `?` row
+for each browser policy that could not be read, and `none` otherwise. `EXTENSIONS` lists each
+enabled extension that can read every site or was installed by policy, once per browser however
+many profiles it is in. The Selected strip names the browser and the profiles, and the version. When
+the profiles disagree on the source, the row shows the most privileged one (policy, external,
+developer, user, in that order) and the strip lists the others. End-to-end encrypted messengers,
+such as WhatsApp Web, and web mail are plaintext inside the page, so an extension with access to
+every site can read them, and one force-installed by policy can be added by an organisation at any
+time. `onair status --json` lists every extension with the sites it can reach.
 
 ```text
-BROWSER
+CLOUD MANAGEMENT
   ● Cloud managed  Chrome
-  ● Extension      Example Clipper  all sites · user · Person 1
+EXTENSIONS
+  ● Extension      Example Clipper  all sites · user · 3 profiles
 ```
 
-In the Network and Management views the Selected strip shows the row's detail and, where there is
-one, a `hint:` line saying where the setting lives. `c` copies the hint.
+In the Network, Device and Browser views the Selected strip shows the row's detail and, where there
+is one, a `hint:` line saying where the setting lives. `c` copies the hint.
 
 ## The TLS check
 
