@@ -305,6 +305,7 @@ func inPathRows(n model.Network, moved []model.SystemExtension) []Row {
 	}
 	rs = append(rs, withStatus(exts, "Network ext", n.ExtensionsErr)...)
 	rs = append(rs, configurationRows(n)...)
+	rs = append(rs, agentRows(n)...)
 
 	var payloads []Row
 	for _, p := range n.ManagedPayloads {

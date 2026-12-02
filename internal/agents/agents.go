@@ -297,7 +297,7 @@ func Verdict(st model.AgentState, t Target, sockets []model.AppSocket) model.App
 	return v
 }
 
-// ruleText names a rule: "<action> <app or process>", the app's hosts after it.
+// ruleText names a rule: "<action> <app or process>", then "for <hosts>" when it lists any.
 func ruleText(r model.AgentAppRule) string {
 	who := r.App
 	if who == "" {
@@ -305,7 +305,7 @@ func ruleText(r model.AgentAppRule) string {
 	}
 	s := r.Action + " " + who
 	if len(r.Hosts) > 0 {
-		s += " (" + strings.Join(r.Hosts, ", ") + ")"
+		s += " for " + strings.Join(r.Hosts, ", ")
 	}
 	return s
 }

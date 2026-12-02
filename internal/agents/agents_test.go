@@ -131,7 +131,7 @@ func TestVerdict(t *testing.T) {
 			name: "rule bypass wins over flows",
 			st: web([]model.AgentAppRule{{App: "Example Chat", Process: "exampleapp", Hosts: []string{"chat.example.com"}, Action: model.RuleBypass}},
 				flow("exampleapp", "chat.example.com", 443, model.FlowSteered, 0)),
-			verdict: model.VerdictBypassed, rule: "bypass Example Chat (chat.example.com)", notes: []string{},
+			verdict: model.VerdictBypassed, rule: "bypass Example Chat for chat.example.com", notes: []string{},
 		},
 		{
 			name:    "rule by bundle id, steer",
