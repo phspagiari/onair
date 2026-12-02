@@ -222,4 +222,5 @@ type Network struct {
 	TLSCheckedAt       *time.Time        `json:"tls_checked_at,omitempty"`
 	Configurations     []NEConfig        `json:"configurations"` // the Network Extension configuration store
 	ConfigurationsErr  string            `json:"configurations_error,omitempty"`
+	Agents             []AgentState      `json:"agents"` // traffic agents; their flows never reach the JSON
 }
