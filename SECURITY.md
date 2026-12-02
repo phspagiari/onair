@@ -88,7 +88,8 @@ run by absolute path, and a few local files.
 - Traffic-agent files, read by an adapter (see
   [Traffic-agent adapters](#traffic-agent-adapters)) for each agent onair
   detects and has an adapter for, never through a command. The first adapter
-  reads three policy files, each root-owned, mode 644 and readable without root:
+  reads three policy files, each root-owned, mode 644 and readable without root,
+  and each at most 1 MiB (a larger one is an error, and no more is read):
   `/Library/Application Support/Netskope/STAgent/data/nssteering.json`,
   `/Library/Application Support/Netskope/STAgent/data/nsbypass.json` and
   `/Library/Application Support/Netskope/STAgent/data/nsexception.json`. Of the
@@ -213,7 +214,8 @@ with its policy not read. The rule for adding an adapter is: one package under
 `internal/agents`, files only, no commands, synthetic fixtures, and formats
 documented as verified or unverified. In practice that means:
 
-- the package reads through `source.Inputs` (`ReadFile` and `ReadTail`) only,
+- the package reads through `source.Inputs` (`ReadAtMost` and `ReadTail`, both
+  bounded in bytes) only,
   and does not import `os/exec`;
 - every path is an absolute constant, and this file lists it in the same change;
 - every read is bounded in bytes, and a log is read from its tail;

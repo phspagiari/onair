@@ -89,9 +89,12 @@ type AppExposure struct {
 	// is then incomplete, not proof that nothing names the application.
 	ConfigurationsErr string            `json:"configurations_error,omitempty"`
 	Agents            []AppAgentVerdict `json:"agents"`
-	Hosts             []string          `json:"hosts"` // hosts the agents logged for this app, most flows first
-	TLS               []TLSResult       `json:"tls"`
-	TLSCheckedAt      *time.Time        `json:"tls_checked_at,omitempty"`
+	// AgentsErr is set when a source agents are detected from could not be read: an
+	// empty Agents is then unknown, not "none".
+	AgentsErr    string      `json:"agents_error,omitempty"`
+	Hosts        []string    `json:"hosts"` // hosts the agents logged for this app, most flows first
+	TLS          []TLSResult `json:"tls"`
+	TLSCheckedAt *time.Time  `json:"tls_checked_at,omitempty"`
 }
 
 // AppSocket is one of the application's open internet sockets, as lsof shows it.
@@ -123,10 +126,10 @@ type AppAgentVerdict struct {
 
 // AppFlowSummary aggregates the application's flows per (host, port, decision).
 type AppFlowSummary struct {
-	Host     string    `json:"host"`
-	Port     int       `json:"port,omitempty"`
-	Decision string    `json:"decision"`
-	Count    int       `json:"count"`
-	First    time.Time `json:"first"`
-	Last     time.Time `json:"last"`
+	Host     string     `json:"host"`
+	Port     int        `json:"port,omitempty"`
+	Decision string     `json:"decision"`
+	Count    int        `json:"count"`
+	First    *time.Time `json:"first,omitempty"` // nil = no flow had a readable timestamp
+	Last     *time.Time `json:"last,omitempty"`
 }

@@ -188,12 +188,15 @@ func (t Target) signedBy(id string) bool {
 }
 
 // FlowsFor is the agent's flows that belong to t: those whose logged process is one of
-// t's process names, or whose signing id is t's bundle id or a helper's.
+// t's process names. A signing id decides only for a flow logged without a process: a
+// logged process that is not t's is never overruled, since an adapter can tie a signing
+// id to a flow only through its host, which several applications share.
 func FlowsFor(st model.AgentState, t Target) []model.AgentFlow {
 	procs := t.procSet()
 	var out []model.AgentFlow
 	for _, f := range st.Flows {
-		if procs[strings.ToLower(f.Process)] || t.signedBy(f.BundleID) {
+		p := strings.ToLower(strings.TrimSpace(f.Process))
+		if procs[p] || (p == "" && t.signedBy(f.BundleID)) {
 			out = append(out, f)
 		}
 	}
@@ -217,17 +220,20 @@ func webPort(p int) bool { return p == 80 || p == 443 }
 
 // Verdict says what the agent does with t's traffic, in this order:
 //
-//  1. an app rule for t's process or bundle: that rule's action;
+//  1. an app rule for t's process or bundle with a known action: that action (a rule
+//     whose action is not recognised is named, and the next steps decide);
 //  2. else t's flows in the agent's log: all steered, all bypassed, or partly steered
 //     (an exception host counts as bypassed);
-//  3. else, with a web scope and at least one connected socket of t, every one on a port
-//     other than 80 and 443: not steered (outside web scope);
+//  3. else, with a web scope and a complete socket list holding at least one connected
+//     socket of t, every one on a port other than 80 and 443: not steered (outside web
+//     scope);
 //  4. else unknown.
 //
 // With a web scope, each connected socket on another port adds a note. Steering is never
-// read as decryption: only the TLS check shows that. sockets are t's sockets; nil when
-// they are not known.
-func Verdict(st model.AgentState, t Target, sockets []model.AppSocket) model.AppAgentVerdict {
+// read as decryption: only the TLS check shows that. sockets are the ones of t's sockets
+// that could be read; complete is false when some or all could not, and then sockets
+// only add notes.
+func Verdict(st model.AgentState, t Target, sockets []model.AppSocket, complete bool) model.AppAgentVerdict {
 	v := model.AppAgentVerdict{Agent: st.Agent, Verdict: model.VerdictUnknown, Flows: []model.AppFlowSummary{}, Notes: []string{}}
 	v.Err = joinErrs(st.PolicyErr, st.FlowsErr)
 	if st.Adapter == "" {
@@ -262,10 +268,11 @@ func Verdict(st model.AgentState, t Target, sockets []model.AppSocket) model.App
 		switch r.Action {
 		case model.RuleBypass:
 			v.Verdict = model.VerdictBypassed
+			return v
 		case model.RuleSteer:
 			v.Verdict = model.VerdictSteered
+			return v
 		}
-		return v
 	}
 	if len(flows) > 0 {
 		steered, bypassed := 0, 0
@@ -286,7 +293,7 @@ func Verdict(st model.AgentState, t Target, sockets []model.AppSocket) model.App
 		}
 		return v
 	}
-	if st.TrafficScope == model.ScopeWeb && len(remotePorts) > 0 {
+	if complete && st.TrafficScope == model.ScopeWeb && len(remotePorts) > 0 {
 		for _, p := range remotePorts {
 			if webPort(p) {
 				return v
@@ -333,11 +340,12 @@ func Summarise(flows []model.AgentFlow) []model.AppFlowSummary {
 		if f.At.IsZero() {
 			continue
 		}
-		if s.First.IsZero() || f.At.Before(s.First) {
-			s.First = f.At
+		at := f.At
+		if s.First == nil || at.Before(*s.First) {
+			s.First = &at
 		}
-		if f.At.After(s.Last) {
-			s.Last = f.At
+		if s.Last == nil || at.After(*s.Last) {
+			s.Last = &at
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {

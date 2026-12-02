@@ -2,6 +2,7 @@ package source
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -93,3 +94,27 @@ func TestWithDefaultsNeverNil(t *testing.T) {
 }
 
 var _ io.ReadSeeker = (*recorder)(nil)
+
+func TestReadAtMost(t *testing.T) {
+	if got, err := readAtMost(strings.NewReader("abcd"), 4); err != nil || string(got) != "abcd" {
+		t.Errorf("at the bound: %q, %v", got, err)
+	}
+	rec := &recorder{r: bytes.NewReader(bytes.Repeat([]byte("x"), 10<<20))}
+	if _, err := readAtMost(rec, 1<<20); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("over the bound: %v", err)
+	}
+	if rec.read > 1<<20+1 {
+		t.Errorf("read %d bytes for a bound of %d", rec.read, 1<<20)
+	}
+	in := Inputs{ReadFile: func(string) ([]byte, error) { return []byte("12345"), nil }}.WithDefaults()
+	if _, err := in.ReadAtMost("/x", 4); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("fallback over the bound: %v", err)
+	}
+	p := filepath.Join(t.TempDir(), "policy.json")
+	if err := os.WriteFile(p, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ReadFileAtMost(p, 10); err != nil || string(got) != "{}" {
+		t.Errorf("ReadFileAtMost = %q, %v", got, err)
+	}
+}

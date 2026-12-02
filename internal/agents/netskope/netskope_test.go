@@ -272,15 +272,24 @@ type fakeInputs struct {
 	tails    map[string][]byte
 	tailErr  map[string]error
 	tailAsks map[string]int64
+	readAsks map[string]int64
 }
 
 func (f *fakeInputs) inputs() source.Inputs {
 	f.tailAsks = map[string]int64{}
+	f.readAsks = map[string]int64{}
 	return source.Inputs{
 		ReadFile: func(p string) ([]byte, error) {
+			panic("the adapter must read through ReadAtMost, not the unbounded ReadFile: " + p)
+		},
+		ReadAtMost: func(p string, n int64) ([]byte, error) {
+			f.readAsks[p] = n
 			s, ok := f.files[p]
 			if !ok {
 				return nil, &fs.PathError{Op: "open", Path: p, Err: fs.ErrNotExist}
+			}
+			if int64(len(s)) > n {
+				return nil, source.ErrTooLarge
 			}
 			return []byte(s), nil
 		},
@@ -481,5 +490,25 @@ func TestMatches(t *testing.T) {
 	a := Adapter{}
 	if !a.Matches("com.netskope.client.Netskope") || !a.Matches("COM.NETSKOPE.x") || a.Matches("com.example.app") {
 		t.Fatal("Matches")
+	}
+}
+
+// Every policy file is read through the bounded reader, with PolicyBytes as the bound.
+func TestReadPolicyFilesAreBounded(t *testing.T) {
+	f := &fakeInputs{files: goodPolicy(), tails: map[string][]byte{}}
+	if _, err := (Adapter{}).Read(f.inputs()); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{SteeringPath, BypassPath, ExceptionPath} {
+		if got := f.readAsks[p]; got != PolicyBytes {
+			t.Errorf("ReadAtMost(%s) asked for %d, want %d", p, got, PolicyBytes)
+		}
+	}
+	files := goodPolicy()
+	files[BypassPath] = `{"certPinnedAppList":[` + strings.Repeat(" ", PolicyBytes) + `]}`
+	f = &fakeInputs{files: files, tails: map[string][]byte{}}
+	st, err := (Adapter{}).Read(f.inputs())
+	if err != nil || !strings.Contains(st.PolicyErr, "nsbypass.json") || !strings.Contains(st.PolicyErr, "too large") {
+		t.Errorf("oversized policy: err %v, PolicyErr %q", err, st.PolicyErr)
 	}
 }

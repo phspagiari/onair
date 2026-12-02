@@ -31,7 +31,7 @@ func agentSnapshot() model.Snapshot {
 }
 
 func appExposure() model.AppExposure {
-	first := now.Add(-2 * time.Hour)
+	first, last := now.Add(-2*time.Hour), now.Add(-time.Hour)
 	return model.AppExposure{
 		Query: "exampleapp", BundleID: "com.example.chat", Name: "Example Chat", PIDs: []int{501, 502},
 		Sockets: []model.AppSocket{
@@ -47,8 +47,8 @@ func appExposure() model.AppExposure {
 				Agent: "Example Agent", Verdict: model.VerdictBypassed, Rule: "bypass Example Chat for chat.example.com",
 				Notes: []string{"port 5222 is outside the agent's web scope"},
 				Flows: []model.AppFlowSummary{
-					{Host: "chat.example.com", Port: 443, Decision: model.FlowSteered, Count: 12, First: first, Last: now.Add(-time.Hour)},
-					{Host: "", Port: 0, Decision: model.FlowBypassed, Count: 1, First: first, Last: first},
+					{Host: "chat.example.com", Port: 443, Decision: model.FlowSteered, Count: 12, First: &first, Last: &last},
+					{Host: "", Port: 0, Decision: model.FlowBypassed, Count: 1, First: &first, Last: &first},
 				},
 			},
 			{Agent: "com.example.vpn.ext", Verdict: model.VerdictUnknown, Flows: []model.AppFlowSummary{}, Notes: []string{}, Err: "no adapter for this agent"},

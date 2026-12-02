@@ -143,9 +143,22 @@ func Resolve(query string, ps []procs.Proc, bundleID func(dir string) string) (A
 	}
 	g := matched[0]
 	sort.Ints(g.pids)
+	// A process name another running bundle also uses (a shared updater or crash
+	// handler) cannot tell this app's flows from that bundle's, so it is left out.
+	elsewhere := map[string]bool{}
+	for _, o := range groups {
+		if o == g {
+			continue
+		}
+		for n := range o.procs {
+			elsewhere[strings.ToLower(n)] = true
+		}
+	}
 	names := make([]string, 0, len(g.procs))
 	for n := range g.procs {
-		names = append(names, n)
+		if !elsewhere[strings.ToLower(n)] {
+			names = append(names, n)
+		}
 	}
 	sort.Strings(names)
 	return App{Query: query, BundleID: g.bundleID, Name: g.name, Path: g.dir, PIDs: g.pids, Processes: names}, nil
@@ -387,13 +400,17 @@ func Expose(ctx context.Context, r runner.Runner, query string, in Inputs) (mode
 	}
 	socks, socksErr := Sockets(ctx, r, app.PIDs, in)
 	target := agents.Target{BundleID: app.BundleID, Name: app.Name, Processes: app.Processes}
-	forVerdict := socks
-	if socksErr != "" && len(socks) == 0 {
-		forVerdict = nil
-	}
+	// A partial socket list (some processes hidden from lsof) adds notes, never a verdict.
 	verdicts := make([]model.AppAgentVerdict, 0, len(in.Network.Agents))
 	for _, st := range in.Network.Agents {
-		verdicts = append(verdicts, agents.Verdict(st, target, forVerdict))
+		verdicts = append(verdicts, agents.Verdict(st, target, socks, socksErr == ""))
+	}
+	var detectErrs []string
+	if e := in.Network.ExtensionsErr; e != "" {
+		detectErrs = append(detectErrs, "system extensions: "+e)
+	}
+	if e := in.Network.ConfigurationsErr; e != "" {
+		detectErrs = append(detectErrs, "network configurations: "+e)
 	}
 	hosts := agents.Hosts(in.Network.Agents, target)
 	if hosts == nil {
@@ -409,6 +426,7 @@ func Expose(ctx context.Context, r runner.Runner, query string, in Inputs) (mode
 		Configurations:    Coverage(in.Network.Configurations, in.Network.ConfigurationsErr, app.BundleID),
 		ConfigurationsErr: in.Network.ConfigurationsErr,
 		Agents:            verdicts,
+		AgentsErr:         strings.Join(detectErrs, "; "),
 		Hosts:             hosts,
 		TLS:               []model.TLSResult{},
 	}, nil

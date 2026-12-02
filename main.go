@@ -97,7 +97,9 @@ type env struct {
 	readDir  func(string) ([]os.DirEntry, error)
 	// readTail reads the end of a traffic agent's log, bounded in bytes.
 	readTail source.ReadTail
-	uid      int // os.Getuid(), to tell which of an app's processes lsof cannot see
+	// readAtMost reads a traffic agent's policy file, bounded in bytes.
+	readAtMost source.ReadAtMost
+	uid        int // os.Getuid(), to tell which of an app's processes lsof cannot see
 	// chain dials one host for `status --tls`; it is never called without that flag.
 	chain network.ChainFunc
 	// tui launches the live view; tests replace it so no real program starts.
@@ -116,7 +118,7 @@ func main() {
 	e := env{
 		runner: runner.Exec{}, now: time.Now, host: host, root: os.Geteuid() == 0,
 		home: home, readFile: os.ReadFile, readDir: os.ReadDir,
-		readTail: source.TailFile, uid: os.Getuid(),
+		readTail: source.TailFile, readAtMost: source.ReadFileAtMost, uid: os.Getuid(),
 		chain: network.DialChain,
 		tui:   tui.Run,
 	}
@@ -237,18 +239,19 @@ func runStatus(args []string, e env, stdout, stderr io.Writer) int {
 	}
 
 	opt := collect.Options{
-		Backfill: *backfill,
-		Now:      e.now,
-		Host:     e.host,
-		Root:     e.root,
-		Home:     e.home,
-		ReadFile: e.readFile,
-		ReadDir:  e.readDir,
-		TLS:      *tls,
-		Chain:    e.chain,
-		ReadTail: e.readTail,
-		TLSHosts: tlsHosts,
-		UID:      e.uid,
+		Backfill:   *backfill,
+		Now:        e.now,
+		Host:       e.host,
+		Root:       e.root,
+		Home:       e.home,
+		ReadFile:   e.readFile,
+		ReadDir:    e.readDir,
+		TLS:        *tls,
+		Chain:      e.chain,
+		ReadTail:   e.readTail,
+		ReadAtMost: e.readAtMost,
+		TLSHosts:   tlsHosts,
+		UID:        e.uid,
 	}
 	ctx := context.Background()
 	var err error

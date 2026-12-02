@@ -56,7 +56,7 @@ flowchart LR
 | `internal/management` | MDM enrollment, configuration profiles, managed preference domains |
 | `internal/network` | Proxy, VPN, DNS, routes, tunnels, firewall, extra CAs, managed payloads, and the TLS check, including which hosts it may be given |
 | `internal/agents` | Traffic-agent detection, the vendor-neutral `Adapter` interface, the registry, and the verdict logic |
-| `internal/agents/source` | The file seams an adapter reads through: `ReadFile` and a bounded `ReadTail` |
+| `internal/agents/source` | The file seams an adapter reads through: a bounded `ReadAtMost` and a bounded `ReadTail` |
 | `internal/agents/<id>` | One adapter per agent product, files only; the first is `internal/agents/netskope` |
 | `internal/apps` | One running application: its processes, its sockets, and what each configuration and agent does with it |
 | `internal/collect` | Runs every collector once and assembles a `model.Snapshot` |
@@ -115,7 +115,7 @@ view renders as `unknown`. None of them guesses.
 | Browser policy | none (file read) of `/Library/Managed Preferences/<domain>.plist` and `/Library/Managed Preferences/<user>/<domain>.plist`, for Chrome, Edge and Brave | `ExtensionInstallForcelist`, `ExtensionSettings` (`installation_mode` of `force_installed` or `normal_installed`) and the presence of `CloudManagementEnrollmentToken`, whose value is never copied out of the decoder. A missing file is no policy |
 | Network Extension configurations | none: the file `/Library/Preferences/com.apple.networkextension.plist`, read through the `ReadFile` seam in `collect.Posture` | `internal/neconfig` decodes the `NSKeyedArchiver` plist by an allowlist of fields; credentials stored beside them are never copied out of the parser. It feeds the IN THE PATH rows `Content filter`, `App tunnel` and `DNS proxy`, the role on `Network ext` rows, and `network.configurations` in `status --json`. A missing file is an empty list; an unreadable or unrecognised one is unknown |
 | Traffic agents | none: detected from the `Providers` of the content filter, app tunnel and VPN configurations above, and from system extensions that are enabled or active in the traffic path | One agent per adapter whose `Matches` accepts a detected bundle id; every other bundle id is an agent of its own, with `policy not read (no adapter)`. They feed the `Traffic agent` rows in NETWORK and `network.agents` in `status --json`. See [Traffic agents and the verdict](#traffic-agents-and-the-verdict) |
-| Agent policy files | none (file read) through `source.Inputs.ReadFile`, at absolute paths the adapter declares. The first adapter: `/Library/Application Support/Netskope/STAgent/data/nssteering.json`, `nsbypass.json` and `nsexception.json` | `traffic_mode` (only `"web"` is verified; any other value is `unknown`), the steering configuration name, the per-app rules (`mode` `bypass` or `tunnel`, anything else kept as `unknown`), and the exception list as counts and host patterns only. Each file fails on its own. Verified on one Mac in December 2026 |
+| Agent policy files | none (file read) through `source.Inputs.ReadAtMost` (at most 1 MiB each), at absolute paths the adapter declares. The first adapter: `/Library/Application Support/Netskope/STAgent/data/nssteering.json`, `nsbypass.json` and `nsexception.json` | `traffic_mode` (only `"web"` is verified; any other value is `unknown`), the steering configuration name, the per-app rules (`mode` `bypass` or `tunnel`, anything else kept as `unknown`), and the exception list as counts and host patterns only. Each file fails on its own. Verified on one Mac in December 2026 |
 | Agent log tail | none (file read) through `source.Inputs.ReadTail`. The first adapter: the last 4 MiB of each of `/Library/Logs/Netskope/nsdebuglog.log` and `nsdebuglog.1.log` | Five line templates (steered, bypassed app, exception host, private address, and the flow-open line that carries a signing id). Anything else is ignored; a tail with lines but no match is `log format not recognised`. Every IP is dropped while parsing. Verified on one Mac in December 2026 |
 | App sockets | `lsof -nP -a -p <pids> -i -F pcPtnT`, only with `--app` | Field output; one row per internet socket: protocol, local and remote address, state, pid. Exit 1 with no output is no sockets. Without root, only the user's own processes are visible |
 | Process owners | `ps -o pid=,uid= -p <pids>`, only with `--app` and not as root | A pid and a uid per line; a process owned by another user is left out of the `lsof` query and the reason is shown, so it is never read as "no sockets" |
@@ -382,7 +382,10 @@ re-signed chain.
 port, decision and time. `AgentState.Flows` is tagged `json:"-"`, so it never
 reaches `status --json`, and the rows for NETWORK never read it. Only
 `rows.App` shows flows, and only the selected app's, found by lowercased
-process name or by the signing id of an app's own helpers, aggregated per
+process name (a name another running bundle also uses is left out), or, for a
+flow logged without a process, by the signing id of the app or its helpers.
+A logged process is never overruled by a signing id, which the log ties to a
+flow only through its host. They are aggregated per
 host, port and decision with a count and the first and last time (at most 15
 rows; the rest are counted). An adapter drops every IP while it parses a log,
 so a flow whose host was an address has an empty host and shows as

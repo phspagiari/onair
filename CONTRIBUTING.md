@@ -152,7 +152,7 @@ adapter is shown as present with its policy not read.
    and `Read(source.Inputs)` returns a `model.AgentState`.
 3. Declare every path as an absolute constant in the package. Do not build one from
    input, look one up on `PATH` or expand `~`.
-4. Read only through `source.Inputs`: `ReadFile` for a policy file, `ReadTail` for a log.
+4. Read only through `source.Inputs`: `ReadAtMost` for a policy file, `ReadTail` for a log.
    An adapter reads files and runs no command, so it does not import `os/exec`.
 5. Bound every read in bytes. A log is read from its tail, with a constant for how
    much, and `source.Bound` guards against a reader that returns more.

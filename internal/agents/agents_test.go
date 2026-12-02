@@ -107,6 +107,8 @@ func TestCollectFlowsNeverInJSON(t *testing.T) {
 
 var at = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 
+func tp(min int) *time.Time { t := at.Add(time.Duration(min) * time.Minute); return &t }
+
 func flow(proc, host string, port int, decision string, min int) model.AgentFlow {
 	return model.AgentFlow{Process: proc, Host: host, Port: port, Decision: decision, At: at.Add(time.Duration(min) * time.Minute)}
 }
@@ -201,7 +203,7 @@ func TestVerdict(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			v := Verdict(c.st, app, c.sockets)
+			v := Verdict(c.st, app, c.sockets, true)
 			if v.Verdict != c.verdict || v.Rule != c.rule || !reflect.DeepEqual(v.Notes, c.notes) {
 				t.Errorf("Verdict = %q rule %q notes %q, want %q rule %q notes %q", v.Verdict, v.Rule, v.Notes, c.verdict, c.rule, c.notes)
 			}
@@ -210,21 +212,45 @@ func TestVerdict(t *testing.T) {
 }
 
 func TestVerdictNoAdapterIsUnknownWithTheReason(t *testing.T) {
-	v := Verdict(model.AgentState{Agent: "com.example.other.tunnel", PolicyErr: NoAdapter}, Target{Name: "Example Chat"}, nil)
+	v := Verdict(model.AgentState{Agent: "com.example.other.tunnel", PolicyErr: NoAdapter}, Target{Name: "Example Chat"}, nil, true)
 	if v.Verdict != model.VerdictUnknown || v.Err != NoAdapter || v.Flows == nil || v.Notes == nil {
 		t.Errorf("verdict = %+v", v)
 	}
 }
 
-func TestFlowsMatchBySigningID(t *testing.T) {
+// A signing id decides only for a flow logged without a process: a logged process that is
+// another app's is never overruled by a signing id tied to the flow through its host.
+func TestFlowsMatchBySigningIDOnlyWithoutAProcess(t *testing.T) {
 	st := model.AgentState{Flows: []model.AgentFlow{
-		{Process: "renamed", BundleID: "com.example.chat.helper", Host: "a.example.com", Decision: model.FlowSteered},
-		{Process: "renamed", BundleID: "com.example.chatter", Host: "b.example.com", Decision: model.FlowSteered},
-		{Process: "renamed", BundleID: "COM.EXAMPLE.CHAT", Host: "c.example.com", Decision: model.FlowSteered},
+		{BundleID: "com.example.chat.helper", Host: "a.example.com", Decision: model.FlowSteered},
+		{BundleID: "com.example.chatter", Host: "b.example.com", Decision: model.FlowSteered},
+		{BundleID: "COM.EXAMPLE.CHAT", Host: "c.example.com", Decision: model.FlowSteered},
+		{Process: "otherapp", BundleID: "com.example.chat", Host: "shared.example.com", Decision: model.FlowSteered},
 	}}
-	got := FlowsFor(st, Target{BundleID: "com.example.chat"})
+	got := FlowsFor(st, Target{BundleID: "com.example.chat", Processes: []string{"exampleapp"}})
 	if len(got) != 2 || got[0].Host != "a.example.com" || got[1].Host != "c.example.com" {
 		t.Errorf("FlowsFor = %+v", got)
+	}
+}
+
+// A partial socket list adds notes but never the outside-web-scope verdict.
+func TestVerdictPartialSocketsGiveNotesOnly(t *testing.T) {
+	st := model.AgentState{Agent: "Example Agent", Adapter: "example", TrafficScope: model.ScopeWeb}
+	socks := []model.AppSocket{{Proto: "TCP", Local: "192.0.2.1:50000", Remote: "198.51.100.7:5222"}}
+	v := Verdict(st, Target{Name: "Example Chat"}, socks, false)
+	if v.Verdict != model.VerdictUnknown || len(v.Notes) != 1 {
+		t.Errorf("verdict = %+v", v)
+	}
+}
+
+// A rule whose action is not recognised is named, and the flows still decide.
+func TestVerdictUnknownRuleFallsThroughToFlows(t *testing.T) {
+	st := model.AgentState{Agent: "Example Agent", Adapter: "example", TrafficScope: model.ScopeWeb,
+		AppRules: []model.AgentAppRule{{App: "Example Chat", Action: model.RuleUnknown}},
+		Flows:    []model.AgentFlow{flow("exampleapp", "chat.example.com", 443, model.FlowSteered, 0)}}
+	v := Verdict(st, Target{Name: "Example Chat", Processes: []string{"exampleapp"}}, nil, true)
+	if v.Verdict != model.VerdictSteered || v.Rule != "unknown Example Chat" {
+		t.Errorf("verdict = %+v", v)
 	}
 }
 
@@ -237,9 +263,9 @@ func TestSummariseAggregatesPerHostPortDecision(t *testing.T) {
 		flow("exampleapp", "media.example.com", 443, model.FlowSteered, 2),
 	})
 	want := []model.AppFlowSummary{
-		{Host: "chat.example.com", Port: 443, Decision: model.FlowSteered, Count: 3, First: at.Add(time.Minute), Last: at.Add(5 * time.Minute)},
-		{Host: "chat.example.com", Port: 0, Decision: model.FlowBypassed, Count: 1, First: at.Add(3 * time.Minute), Last: at.Add(3 * time.Minute)},
-		{Host: "media.example.com", Port: 443, Decision: model.FlowSteered, Count: 1, First: at.Add(2 * time.Minute), Last: at.Add(2 * time.Minute)},
+		{Host: "chat.example.com", Port: 443, Decision: model.FlowSteered, Count: 3, First: tp(1), Last: tp(5)},
+		{Host: "chat.example.com", Port: 0, Decision: model.FlowBypassed, Count: 1, First: tp(3), Last: tp(3)},
+		{Host: "media.example.com", Port: 443, Decision: model.FlowSteered, Count: 1, First: tp(2), Last: tp(2)},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Summarise =\n%+v\nwant\n%+v", got, want)

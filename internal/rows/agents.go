@@ -218,10 +218,7 @@ func verdictRows(e model.AppExposure, loc *time.Location) []Row {
 			rs = append(rs, flowRow(f, loc))
 		}
 	}
-	if len(rs) == 0 {
-		return []Row{noneRow(labelAgent)}
-	}
-	return rs
+	return withStatus(rs, labelAgent, e.AgentsErr)
 }
 
 func flowRow(f model.AppFlowSummary, loc *time.Location) Row {
@@ -234,8 +231,8 @@ func flowRow(f model.AppFlowSummary, loc *time.Location) Row {
 	}
 	var when string
 	switch {
-	case f.First.IsZero():
-	case f.First.Equal(f.Last):
+	case f.First == nil || f.Last == nil:
+	case f.First.Equal(*f.Last):
 		when = f.First.In(loc).Format("01-02 15:04:05")
 	default:
 		when = f.First.In(loc).Format("01-02 15:04:05") + " – " + f.Last.In(loc).Format("01-02 15:04:05")

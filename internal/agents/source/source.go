@@ -17,12 +17,20 @@ import (
 // ReadTail returns at most the last n bytes of a file.
 type ReadTail func(path string, n int64) ([]byte, error)
 
-// Inputs are everything an adapter may read. An adapter reads files only, through these
-// two functions, at absolute paths it declares as constants; it never runs a command.
+// ReadAtMost returns a whole file of at most n bytes, and ErrTooLarge for a larger one.
+type ReadAtMost func(path string, n int64) ([]byte, error)
+
+// ErrTooLarge is a file longer than the bound its reader was given.
+var ErrTooLarge = errors.New("file too large")
+
+// Inputs are everything an adapter may read. An adapter reads files only, through
+// ReadAtMost and ReadTail (both bounded in bytes), at absolute paths it declares as
+// constants; it never runs a command.
 type Inputs struct {
-	ReadFile browser.ReadFile
-	ReadTail ReadTail
-	Loc      *time.Location // the zone of local-time log timestamps; nil = time.Local
+	ReadFile   browser.ReadFile // the unbounded reader; only the fallback for ReadAtMost
+	ReadAtMost ReadAtMost       // nil = ReadFile, then the size check
+	ReadTail   ReadTail
+	Loc        *time.Location // the zone of local-time log timestamps; nil = time.Local
 }
 
 // Location is in.Loc, or time.Local when it is nil.
@@ -38,10 +46,45 @@ func (in Inputs) WithDefaults() Inputs {
 	if in.ReadFile == nil {
 		in.ReadFile = func(string) ([]byte, error) { return nil, errors.New("no file reader configured") }
 	}
+	if in.ReadAtMost == nil {
+		read := in.ReadFile
+		in.ReadAtMost = func(path string, n int64) ([]byte, error) {
+			data, err := read(path)
+			if err != nil {
+				return nil, err
+			}
+			if int64(len(data)) > n {
+				return nil, fmt.Errorf("%w (over %d bytes)", ErrTooLarge, n)
+			}
+			return data, nil
+		}
+	}
 	if in.ReadTail == nil {
 		in.ReadTail = func(string, int64) ([]byte, error) { return nil, errors.New("no tail reader configured") }
 	}
 	return in
+}
+
+// ReadFileAtMost is the production ReadAtMost: it reads at most n+1 bytes of path and
+// fails with ErrTooLarge when there was more than n.
+func ReadFileAtMost(path string, n int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return readAtMost(f, n)
+}
+
+func readAtMost(r io.Reader, n int64) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, n+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > n {
+		return nil, fmt.Errorf("%w (over %d bytes)", ErrTooLarge, n)
+	}
+	return data, nil
 }
 
 // TailFile is the production ReadTail: it opens path and reads at most its last n bytes.

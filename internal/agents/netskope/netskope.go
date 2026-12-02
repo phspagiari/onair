@@ -24,6 +24,8 @@ const (
 
 	// TailBytes is the most read from each log file: its last 4 MiB.
 	TailBytes = 4 << 20
+	// PolicyBytes is the largest policy file read; a larger one is an error.
+	PolicyBytes = 1 << 20
 
 	bundlePrefix = "com.netskope."
 )
@@ -58,7 +60,7 @@ func (Adapter) Read(in source.Inputs) (model.AgentState, error) {
 		policyErrs = append(policyErrs, path.Base(p)+": "+err.Error())
 	}
 
-	if data, err := in.ReadFile(SteeringPath); err != nil {
+	if data, err := in.ReadAtMost(SteeringPath, PolicyBytes); err != nil {
 		policyFail(SteeringPath, err)
 	} else if scope, name, err := ParseSteering(data); err != nil {
 		policyFail(SteeringPath, err)
@@ -66,7 +68,7 @@ func (Adapter) Read(in source.Inputs) (model.AgentState, error) {
 		st.TrafficScope, st.PolicyName = scope, name
 	}
 
-	if data, err := in.ReadFile(BypassPath); err != nil {
+	if data, err := in.ReadAtMost(BypassPath, PolicyBytes); err != nil {
 		policyFail(BypassPath, err)
 	} else if rules, err := ParseBypass(data); err != nil {
 		policyFail(BypassPath, err)
@@ -75,7 +77,7 @@ func (Adapter) Read(in source.Inputs) (model.AgentState, error) {
 	}
 
 	var exNames []string
-	if data, err := in.ReadFile(ExceptionPath); err != nil {
+	if data, err := in.ReadAtMost(ExceptionPath, PolicyBytes); err != nil {
 		policyFail(ExceptionPath, err)
 	} else if names, ips, err := ParseException(data); err != nil {
 		policyFail(ExceptionPath, err)

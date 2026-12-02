@@ -41,9 +41,10 @@ type Options struct {
 	TLS      bool                                // run the on-demand TLS check (the only network connection onair makes)
 	Chain    network.ChainFunc                   // dials one host for the TLS check; used only when TLS is set
 
-	ReadTail source.ReadTail // reads the end of a traffic agent's log; nil marks the flows unknown
-	TLSHosts []string        // validated hosts for the TLS check; empty = the app's hosts, else network.TLSHosts
-	UID      int             // onair's own user id, to tell which of an app's processes lsof cannot see
+	ReadTail   source.ReadTail   // reads the end of a traffic agent's log; nil marks the flows unknown
+	ReadAtMost source.ReadAtMost // reads a traffic agent's policy file, bounded; nil = ReadFile and a size check
+	TLSHosts   []string          // validated hosts for the TLS check; empty = the app's hosts, else network.TLSHosts
+	UID        int               // onair's own user id, to tell which of an app's processes lsof cannot see
 }
 
 // AttachPIDs fills Hold.PIDs for every active hold. When the process list cannot be
@@ -128,6 +129,8 @@ type PostureInput struct {
 	ReadFile browser.ReadFile                    // reads the posture sources kept in files; nil marks them unknown
 	Home     string                              // the user's home directory
 	ReadTail source.ReadTail                     // reads the end of a traffic agent's log; nil marks the flows unknown
+	// ReadAtMost reads a traffic agent's policy file, bounded; nil = ReadFile and a size check.
+	ReadAtMost source.ReadAtMost
 }
 
 // Posture runs sysext.List once, then management.Collect and network.Collect, which
@@ -146,7 +149,7 @@ func Posture(ctx context.Context, r runner.Runner, in PostureInput) (model.Netwo
 	mgmt.BrowserExtensions, mgmt.BrowserProfileErrs, mgmt.Browsers = browserext.Collect(in.Home, in.ReadFile)
 	net, certs := network.Collect(ctx, r, exts, extsErr, profiles, profilesErr)
 	net.Configurations, net.ConfigurationsErr = configurations(in.ReadFile)
-	net.Agents = agents.Collect(net, source.Inputs{ReadFile: in.ReadFile, ReadTail: in.ReadTail})
+	net.Agents = agents.Collect(net, source.Inputs{ReadFile: in.ReadFile, ReadAtMost: in.ReadAtMost, ReadTail: in.ReadTail})
 	return net, mgmt, certs
 }
 
@@ -215,7 +218,7 @@ func collectSnapshot(ctx context.Context, r runner.Runner, res *procs.Resolver, 
 	go func() {
 		defer wg.Done()
 		var certs []*x509.Certificate
-		snap.Network, snap.Management, certs = Posture(ctx, r, PostureInput{ReadDir: opt.ReadDir, ReadFile: opt.ReadFile, Home: opt.Home, ReadTail: opt.ReadTail})
+		snap.Network, snap.Management, certs = Posture(ctx, r, PostureInput{ReadDir: opt.ReadDir, ReadFile: opt.ReadFile, Home: opt.Home, ReadTail: opt.ReadTail, ReadAtMost: opt.ReadAtMost})
 		hosts := opt.TLSHosts
 		if query != "" {
 			exposure, appErr = apps.Expose(ctx, r, query, apps.Inputs{

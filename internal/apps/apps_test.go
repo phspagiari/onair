@@ -466,3 +466,35 @@ func TestExposeNilNetworkSlicesNeverNull(t *testing.T) {
 		t.Errorf("JSON has null: %s", b)
 	}
 }
+
+// A helper name another running bundle also uses cannot tell this app's flows apart.
+func TestResolveDropsProcessNamesSharedWithAnotherBundle(t *testing.T) {
+	ps := []procs.Proc{
+		{PID: 10, Exe: "/Applications/Example Chat.app/Contents/MacOS/exampleapp"},
+		{PID: 11, Exe: "/Applications/Example Chat.app/Contents/Frameworks/Updater.framework/Resources/ShipIt"},
+		{PID: 20, Exe: "/Applications/Other.app/Contents/Frameworks/Updater.framework/Resources/ShipIt"},
+	}
+	app, err := Resolve("exampleapp", ps, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(app.Processes, []string{"exampleapp"}) || !reflect.DeepEqual(app.PIDs, []int{10, 11}) {
+		t.Errorf("app = %+v", app)
+	}
+}
+
+// When a detection source could not be read, no agent is unknown, not "none".
+func TestExposeCarriesTheDetectionError(t *testing.T) {
+	f := &runner.Fake{Responses: map[string]runner.FakeResponse{
+		runner.Key(procs.PSPath, "-axo", "pid=,comm="):           {Stdout: []byte("10 /Applications/Example Chat.app/Contents/MacOS/exampleapp\n")},
+		runner.Key(procs.PSPath, OwnerArgs([]int{10})...):        {Stdout: []byte("10 501\n")},
+		runner.Key(listeners.LsofPath, SocketArgs([]int{10})...): {ExitCode: 1},
+	}}
+	e, err := Expose(context.Background(), f, "exampleapp", Inputs{UID: 501, Network: model.Network{ExtensionsErr: "systemextensionsctl exit 1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(e.Agents) != 0 || !strings.Contains(e.AgentsErr, "systemextensionsctl exit 1") {
+		t.Errorf("exposure = %+v", e)
+	}
+}
