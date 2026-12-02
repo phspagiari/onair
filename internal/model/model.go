@@ -220,4 +220,6 @@ type Network struct {
 	FirewallErr        string            `json:"firewall_error,omitempty"`
 	TLS                []TLSResult       `json:"tls"`
 	TLSCheckedAt       *time.Time        `json:"tls_checked_at,omitempty"`
+	Configurations     []NEConfig        `json:"configurations"` // the Network Extension configuration store
+	ConfigurationsErr  string            `json:"configurations_error,omitempty"`
 }

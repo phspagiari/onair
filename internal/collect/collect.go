@@ -203,6 +203,14 @@ func EmptySlices(s *model.Snapshot) {
 	n.Routes = orEmpty(n.Routes)
 	n.Tunnels = orEmpty(n.Tunnels)
 	n.TLS = orEmpty(n.TLS)
+	n.Configurations = orEmpty(n.Configurations)
+	for i := range n.Configurations {
+		c := &n.Configurations[i]
+		c.Providers = orEmpty(c.Providers)
+		c.PerApp = orEmpty(c.PerApp)
+		c.ExceptionApps = orEmpty(c.ExceptionApps)
+		c.ExcludedDomains = orEmpty(c.ExcludedDomains)
+	}
 
 	m := &s.Management
 	m.Profiles = orEmpty(m.Profiles)
