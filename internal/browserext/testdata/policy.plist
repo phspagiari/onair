@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CloudManagementEnrollmentToken</key>
+	<string>CANARY-TOKEN</string>
+	<key>ExtensionInstallForcelist</key>
+	<array>
+		<string>bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;https://update.example.com/service/update2/crx</string>
+		<string>jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj</string>
+		<string>not-an-extension-id</string>
+	</array>
+	<key>ExtensionSettings</key>
+	<dict>
+		<key>*</key>
+		<dict>
+			<key>installation_mode</key>
+			<string>blocked</string>
+		</dict>
+		<key>kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk,llllllllllllllllllllllllllllllll</key>
+		<dict>
+			<key>installation_mode</key>
+			<string>normal_installed</string>
+		</dict>
+		<key>mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm</key>
+		<dict>
+			<key>installation_mode</key>
+			<string>allowed</string>
+		</dict>
+		<key>cccccccccccccccccccccccccccccccc</key>
+		<dict>
+			<key>installation_mode</key>
+			<string>force_installed</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

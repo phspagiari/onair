@@ -1,0 +1,11 @@
+{
+  "profile": {
+    "info_cache": {
+      "Default": {"name": "Person 1"},
+      "Profile 2": {"name": "Person 2"},
+      "Profile 3": {"name": "Person 3"},
+      "Guest Profile": {"name": "Guest"},
+      "System Profile": {"name": "System"}
+    }
+  }
+}

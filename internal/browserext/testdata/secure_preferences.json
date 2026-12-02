@@ -1,0 +1,55 @@
+{
+  "extensions": {
+    "settings": {
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {
+        "location": 1,
+        "path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/1.4.0_0",
+        "manifest": {"name": "Example Clipper", "version": "1.4.0"},
+        "active_permissions": {"explicit_host": ["<all_urls>"], "scriptable_host": ["<all_urls>"]},
+        "disable_reasons": []
+      },
+      "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": {
+        "location": 7,
+        "path": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/3.1_0",
+        "manifest": {"name": "Example Agent", "version": "3.1"},
+        "active_permissions": {"explicit_host": ["https://agent.example.com/*"]},
+        "granted_permissions": {"explicit_host": ["<all_urls>"]}
+      },
+      "cccccccccccccccccccccccccccccccc": {
+        "location": 1,
+        "path": "cccccccccccccccccccccccccccccccc/0.9_0",
+        "manifest": {"name": "Example Notes", "version": "0.9"},
+        "active_permissions": {"scriptable_host": ["https://notes.example.com/*"]},
+        "withholding_permissions": {"explicit_host": ["<all_urls>"]}
+      },
+      "dddddddddddddddddddddddddddddddd": {
+        "location": 5,
+        "path": "/Applications/Example Browser.app/resources/example_component",
+        "manifest": {"name": "Example Component", "version": "1"},
+        "active_permissions": {"explicit_host": ["<all_urls>"]}
+      },
+      "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee": {
+        "location": 1,
+        "path": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee/5.0_0",
+        "manifest": {"name": "Example Disabled", "version": "5.0"},
+        "active_permissions": {"explicit_host": ["*://*/*"]},
+        "disable_reasons": [1]
+      },
+      "ffffffffffffffffffffffffffffffff": {
+        "location": 1,
+        "path": "ffffffffffffffffffffffffffffffff/2.0.1_0",
+        "manifest": {"name": "__MSG_appName__", "version": "2.0.1"},
+        "active_permissions": {"explicit_host": ["https://*/*"]}
+      },
+      "gggggggggggggggggggggggggggggggg": {
+        "location": 42,
+        "path": "gggggggggggggggggggggggggggggggg/1_0",
+        "manifest": {"name": "Example Future", "version": "1"},
+        "active_permissions": {}
+      },
+      "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh": {
+        "ack_external": true
+      }
+    }
+  }
+}

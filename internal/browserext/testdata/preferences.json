@@ -1,0 +1,13 @@
+{
+  "profile": {"name": "Person 2"},
+  "extensions": {
+    "settings": {
+      "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii": {
+        "location": 1,
+        "path": "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii/1_0",
+        "manifest": {"name": "Example Reader", "version": "1"},
+        "active_permissions": {"explicit_host": ["http://*/*"]}
+      }
+    }
+  }
+}
