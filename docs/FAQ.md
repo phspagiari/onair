@@ -94,7 +94,7 @@ exempt these apps altogether.
 The messages are plaintext on the endpoint, so onair shows who could read them
 there:
 
-- **Browser extensions** (Management view, `BROWSER`): enabled
+- **Browser extensions** (Browser view, `4`): enabled
   Chromium-family extensions that can read every site, which includes a
   messenger's web app, those that browser policy force-installed, and whether
   the browser is enrolled in cloud management.
@@ -103,7 +103,7 @@ there:
   installed them, and their per-app list. `no per-app list` is not "all apps":
   an app proxy can choose flows at runtime, and the configuration does not say
   which.
-- **Endpoint security clients** (Management view): extensions that see process
+- **Endpoint security clients** (Device view, `3`): extensions that see process
   launches and file events.
 - **Screen capture** (Live view): which application holds it right now.
 

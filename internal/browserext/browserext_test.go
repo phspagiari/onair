@@ -636,26 +636,23 @@ func TestCollectReadsOnlyListedSources(t *testing.T) {
 	}
 }
 
-// The fixtures through the shared rows: which extensions the Management view shows.
+// The fixtures through the shared rows: which extensions the Browser view shows.
 func TestFixturesThroughRows(t *testing.T) {
 	exts, errs, browsers := Collect(home, chromeFS(t).read)
 	m := model.Management{BrowserExtensions: exts, BrowserProfileErrs: errs, Browsers: browsers}
 	var got []string
-	for _, sec := range rows.Management(m) {
-		if sec.Title != rows.TitleBrowser {
-			continue
-		}
+	for _, sec := range rows.Browser(m) {
 		for _, r := range sec.Rows {
-			got = append(got, r.Marker+" "+strings.Join(r.Cells, " | "))
+			got = append(got, sec.Title+" "+r.Marker+" "+strings.Join(r.Cells, " | ")+" || "+strings.Join(r.Detail, " | "))
 		}
 	}
 	want := []string{
-		"● Cloud managed | Chrome",
-		"● Extension | Example Agent | 1 site · policy · Person 1",
-		"● Extension | Example Clipper | all sites · user · Person 1",
-		"● Extension | Example Translator | all sites · user · Person 1",
-		"● Extension | Example Reader | all sites · user · Person 2",
-		"? Extensions | unknown | (Chrome Profile 3: open: permission denied)",
+		"CLOUD MANAGEMENT ● Cloud managed | Chrome || com.google.Chrome | enrollment token present; its value is not read",
+		"EXTENSIONS ● Extension | Example Agent | 1 site · policy · 1 profile || id bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb | Chrome: Person 1 | version 3.1",
+		"EXTENSIONS ● Extension | Example Clipper | all sites · user · 1 profile || id aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa | Chrome: Person 1 | version 1.4.0",
+		"EXTENSIONS ● Extension | Example Translator | all sites · user · 1 profile || id ffffffffffffffffffffffffffffffff | Chrome: Person 1 | version 2.0.1",
+		"EXTENSIONS ● Extension | Example Reader | all sites · user · 1 profile || id iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii | Chrome: Person 2 | version 1",
+		"EXTENSIONS ? Extensions | unknown | (Chrome Profile 3: open: permission denied) || Chrome Profile 3: open: permission denied",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("rows:\n got %q\nwant %q", got, want)

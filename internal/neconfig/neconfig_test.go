@@ -115,7 +115,7 @@ func TestParseAppTunnelWithNullRulesHasNoPerAppList(t *testing.T) {
 	// The row must say so, and never read as "all apps".
 	net := model.Network{Proxy: model.Proxy{Known: true}, Firewall: model.Off, Configurations: []model.NEConfig{c}}
 	var found bool
-	for _, sec := range rows.Network(net, nil) {
+	for _, sec := range rows.Network(net, nil, model.Management{}) {
 		for _, r := range sec.Rows {
 			line := strings.Join(r.Cells, " | ")
 			if strings.Contains(strings.ToLower(line), "all apps") {

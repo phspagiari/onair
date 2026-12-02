@@ -40,10 +40,6 @@ const (
 
 	TitleCloudManagement   = "CLOUD MANAGEMENT"
 	TitleBrowserExtensions = "EXTENSIONS"
-
-	// The sections of the deprecated Management builder.
-	TitleExtensions = "SECURITY EXTENSIONS"
-	TitleBrowser    = "BROWSER"
 )
 
 // Labels of the Network Extension configuration rows.
@@ -92,16 +88,12 @@ const (
 //
 // m is the management part of the same snapshot. A system extension it lists that has a
 // role in the traffic path (see movedToNetwork) is shown here and not in the Device view.
-// Without m only the network part's own extensions are shown; the views always pass it.
-// Only the first m is read.
-func Network(n model.Network, loc *time.Location, m ...model.Management) []Section {
+// An empty m leaves only the network part's own extensions.
+func Network(n model.Network, loc *time.Location, m model.Management) []Section {
 	if loc == nil {
 		loc = time.UTC
 	}
-	var moved []model.SystemExtension
-	if len(m) > 0 {
-		moved, _ = splitExtensions(m[0], n)
-	}
+	moved, _ := splitExtensions(m, n)
 	return cleanSections([]Section{
 		{TitleInPath, inPathRows(n, moved)},
 		{TitleTrust, trustRows(n, loc)},

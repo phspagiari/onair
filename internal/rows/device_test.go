@@ -108,14 +108,6 @@ func TestMovedNeverBothNeverNeither(t *testing.T) {
 	}
 }
 
-// Without the management part the Network view is what it was before the split.
-func TestMovedNetworkWithoutManagementIsUnchanged(t *testing.T) {
-	n := fullNetwork()
-	if got, want := Network(n, zzt), Network(n, zzt, model.Management{}); !reflect.DeepEqual(got, want) {
-		t.Errorf("Network(n) = %+v\nNetwork(n, empty) = %+v", got, want)
-	}
-}
-
 // Other categories are under OTHER EXTENSIONS with a short label; an unknown one is raw (AC3).
 func TestDeviceOtherExtensionsLabels(t *testing.T) {
 	m := model.Management{Extensions: []model.SystemExtension{
@@ -127,10 +119,10 @@ func TestDeviceOtherExtensionsLabels(t *testing.T) {
 	}}
 	ss := Device(m, model.Network{})
 	eq(t, "OTHER EXTENSIONS", cells(section(t, ss, TitleOtherExtensions)), []string{
-		"●|camera extension|com.example.cam|activated enabled",
-		"●|driver|com.example.driver|activated enabled",
+		"●|Camera extension|com.example.cam|activated enabled",
+		"●|Driver|com.example.driver|activated enabled",
 		"●|example_category|com.example.new|activated enabled",
-		"●|system extension|com.example.blank|activated enabled",
+		"●|System extension|com.example.blank|activated enabled",
 	})
 	eq(t, "ENDPOINT SECURITY", cells(section(t, ss, TitleEndpointSecurity)), []string{"●|Security ext|com.example.edr|activated enabled"})
 	r := section(t, ss, TitleOtherExtensions).Rows[0]
@@ -189,7 +181,7 @@ func TestMovedBundleBothListingsInTheNetworkPartIsOneRow(t *testing.T) {
 	eq(t, "network", rowsWith(Network(n, zzt, m), id), []string{
 		TitleInPath + "|Network ext|" + id + "|activated enabled · endpoint security",
 	})
-	eq(t, "network without m", rowsWith(Network(n, zzt), id), []string{
+	eq(t, "network without m", rowsWith(Network(n, zzt, model.Management{}), id), []string{
 		TitleInPath + "|Network ext|" + id + "|activated enabled · endpoint security",
 	})
 	r := section(t, Network(n, zzt, m), TitleInPath).Rows[2]

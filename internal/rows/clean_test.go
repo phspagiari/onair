@@ -93,7 +93,7 @@ func allRows(ss []Section) []Row {
 
 func TestHostileNetworkIsDisplaySafe(t *testing.T) {
 	n := hostileNetwork()
-	ss := Network(n, nil)
+	ss := Network(n, nil, model.Management{})
 	rs := allRows(ss)
 	if len(rs) < 15 {
 		t.Fatalf("only %d rows: the hostile data did not reach the rows", len(rs))
@@ -103,11 +103,12 @@ func TestHostileNetworkIsDisplaySafe(t *testing.T) {
 
 func TestHostileManagementIsDisplaySafe(t *testing.T) {
 	m := hostileManagement()
-	rs := allRows(Management(m))
-	if len(rs) < 6 {
-		t.Fatalf("only %d rows", len(rs))
+	dev, br := allRows(Device(m, model.Network{})), allRows(Browser(m))
+	if len(dev) < 6 || len(br) < 3 {
+		t.Fatalf("only %d device and %d browser rows", len(dev), len(br))
 	}
-	assertDisplaySafe(t, "Management", rs)
+	assertDisplaySafe(t, "Device", dev)
+	assertDisplaySafe(t, "Browser", br)
 	assertDisplaySafe(t, "ProfilesSummary", ProfilesSummary(m))
 	assertDisplaySafe(t, "DomainsSummary", DomainsSummary(m))
 }
@@ -122,7 +123,7 @@ func TestTLSIssuerFromTheWireIsDisplaySafe(t *testing.T) {
 	}}
 	at := time.Date(2026, 1, 15, 10, 0, 0, 0, time.UTC)
 	n.TLSCheckedAt = &at
-	rs := section(t, Network(n, nil), "TLS CHECK").Rows
+	rs := section(t, Network(n, nil, model.Management{}), "TLS CHECK").Rows
 	assertDisplaySafe(t, "TLS", rs)
 	var found bool
 	for _, r := range rs {
@@ -131,7 +132,7 @@ func TestTLSIssuerFromTheWireIsDisplaySafe(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Errorf("the issuer common name should show with its controls replaced by spaces: %q", cells(section(t, Network(n, nil), "TLS CHECK")))
+		t.Errorf("the issuer common name should show with its controls replaced by spaces: %q", cells(section(t, Network(n, nil, model.Management{}), "TLS CHECK")))
 	}
 }
 
@@ -140,8 +141,9 @@ func TestRowsDoNotMutateTheirInput(t *testing.T) {
 	n := hostileNetwork()
 	m := hostileManagement()
 	wantN, wantM := hostileNetwork(), hostileManagement()
-	Network(n, nil)
-	Management(m)
+	Network(n, nil, m)
+	Device(m, n)
+	Browser(m)
 	ProfilesSummary(m)
 	DomainsSummary(m)
 	if !reflect.DeepEqual(n, wantN) || !reflect.DeepEqual(m, wantM) {
@@ -161,8 +163,8 @@ func TestBrowserExtensionNameAndProfileAreDisplaySafe(t *testing.T) {
 	want.BrowserExtensions = append([]model.BrowserExtension(nil), m.BrowserExtensions...)
 
 	var rs []Row
-	for _, s := range Management(m) {
-		if s.Title == TitleBrowser {
+	for _, s := range Browser(m) {
+		if s.Title == TitleBrowserExtensions {
 			rs = s.Rows
 		}
 	}

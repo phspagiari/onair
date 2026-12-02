@@ -290,10 +290,10 @@ func TestTextPlacesExtensionsByView(t *testing.T) {
 	if !strings.Contains(network, "com.example.filter.data") || strings.Contains(device, "com.example.filter.data") {
 		t.Errorf("the moved extension belongs in NETWORK only\n--- network ---\n%s\n--- device ---\n%s", network, device)
 	}
-	if n := strings.Count(network, "Network ext        com.example.filter.data"); n != 1 {
+	if n := strings.Count(network, "Network ext      com.example.filter.data"); n != 1 {
 		t.Errorf("the moved extension has %d rows in NETWORK, want 1:\n%s", n, network)
 	}
-	if !strings.Contains(device, "camera extension  com.example.cam.ext") {
+	if !strings.Contains(device, "Camera extension  com.example.cam.ext") {
 		t.Errorf("the cmio extension is not labelled as a camera extension:\n%s", device)
 	}
 	if !strings.Contains(device, "Security ext") || !strings.Contains(device, "com.example.edr.agent") {
@@ -307,7 +307,7 @@ func TestTextPlacesExtensionsByView(t *testing.T) {
 func TestTextTLSResultsBlock(t *testing.T) {
 	got := text(t, fixedSnapshot())
 	for _, want := range []string{
-		"    TLS check          10:00:00, as seen by this process\n",
+		"    TLS check        10:00:00, as seen by this process\n",
 		"  ● www.google.com     LOCAL CA  ca.office.example.com\n",
 		"  ○ www.apple.com      public    Apple Inc.\n",
 		"  ? www.wikipedia.org  unknown   (dial tcp: i/o timeout)\n",
@@ -489,22 +489,22 @@ func TestTextSections(t *testing.T) {
 				s.Network.Firewall, s.Network.FirewallErr = model.Unknown, "unrecognised socketfilterfw output"
 			},
 			want: []string{
-				"  ? System proxy       unknown  (scutil exit 1)\n",
-				"  ? Firewall           unknown  (unrecognised socketfilterfw output)\n",
+				"  ? System proxy     unknown  (scutil exit 1)\n",
+				"  ? Firewall         unknown  (unrecognised socketfilterfw output)\n",
 			},
 		},
 		{
 			name:   "errors sit next to the data they qualify",
 			mutate: func(s *model.Snapshot) {},
 			want: []string{
-				"  ○ VPN                Corp VPN      Disconnected  (com.example.vpn)\n" +
-					"  ● VPN                Office IPSec  Connected  (IPSec)\n" +
-					"  ? VPN                unknown       (1 unrecognised service line(s))\n",
-				"  ● Extra CA           Bare CA                ",
-				"  ? Extra CA           unknown                (1 certificate(s) in the System keychain could not be parsed)\n",
-				"  ? Default route      unknown  (netstat exit 1)\n",
+				"  ○ VPN              Corp VPN      Disconnected  (com.example.vpn)\n" +
+					"  ● VPN              Office IPSec  Connected  (IPSec)\n" +
+					"  ? VPN              unknown       (1 unrecognised service line(s))\n",
+				"  ● Extra CA         Bare CA                ",
+				"  ? Extra CA         unknown                (1 certificate(s) in the System keychain could not be parsed)\n",
+				"  ? Default route    unknown  (netstat exit 1)\n",
 			},
-			absent: []string{"○ VPN                none", "○ Extra CA           none"},
+			absent: []string{"○ VPN                none", "○ Extra CA         none"},
 		},
 		{
 			name: "empty successful lists say none",

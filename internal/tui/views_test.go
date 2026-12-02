@@ -473,7 +473,7 @@ func TestRefreshInPostureViewsReloadsPostureNotTheSensors(t *testing.T) {
 
 func TestRowKeysMoveOverRowsOnly(t *testing.T) {
 	for _, c := range []struct{ to, first, last string }{
-		{"3", "MDM", "camera extension"},
+		{"3", "MDM", "Camera extension"},
 		{"4", "Cloud managed", "Extension"},
 	} {
 		m, _ := opened(t, 100, 30, c.to, nil)
@@ -559,7 +559,7 @@ func TestDeviceAndNetworkSplitTheExtensions(t *testing.T) {
 	if strings.Contains(dv, moved) {
 		t.Errorf("the moved extension is still in Device:\n%s", dv)
 	}
-	for _, want := range []string{"ENDPOINT SECURITY", "com.example.edr.sysext", "OTHER EXTENSIONS", "camera extension", "com.example.camera.cmio"} {
+	for _, want := range []string{"ENDPOINT SECURITY", "com.example.edr.sysext", "OTHER EXTENSIONS", "Camera extension", "com.example.camera.cmio"} {
 		if !strings.Contains(dv, want) {
 			t.Errorf("Device lacks %q:\n%s", want, dv)
 		}

@@ -1,6 +1,9 @@
 package rows
 
 import (
+	"unicode"
+	"unicode/utf8"
+
 	"github.com/phspagiari/onair/internal/model"
 )
 
@@ -130,7 +133,7 @@ func Device(m model.Management, n model.Network) []Section {
 		}
 		other = append(other, Row{
 			Marker: present(e.Active),
-			Cells:  []string{categoryLabel(e.Category), e.BundleID, e.State},
+			Cells:  []string{rowLabel(e.Category), e.BundleID, e.State},
 			Detail: detail(e.Name, labelled("team", e.TeamID), labelled("version", e.Version)),
 			Hint:   hintExtensions,
 		})
@@ -142,4 +145,22 @@ func Device(m model.Management, n model.Network) []Section {
 		{TitleEndpointSecurity, withStatus(security, "Security ext", m.ExtensionsErr)},
 		{TitleOtherExtensions, withStatus(other, "System ext", m.ExtensionsErr)},
 	})
+}
+
+// rowLabel is the category word that opens a Device row: a known word capitalised, an
+// unknown category exactly as macOS prints it.
+func rowLabel(category string) string {
+	if _, known := categoryLabels[category]; known || category == "" {
+		return upperFirst(categoryLabel(category))
+	}
+	return category
+}
+
+// upperFirst capitalises the first letter.
+func upperFirst(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	if n == 0 {
+		return s
+	}
+	return string(unicode.ToUpper(r)) + s[n:]
 }

@@ -110,7 +110,7 @@ func TestEnrollmentTokenNeverLeavesTheParser(t *testing.T) {
 		t.Fatal(err)
 	}
 	var rowText strings.Builder
-	for _, sec := range rows.Management(snap.Management) {
+	for _, sec := range append(rows.Device(snap.Management, snap.Network), rows.Browser(snap.Management)...) {
 		rowText.WriteString(sec.Title + "\n")
 		for _, r := range sec.Rows {
 			rowText.WriteString(r.Marker + " " + strings.Join(r.Cells, " ") + " " + strings.Join(r.Detail, " ") + " " + r.Hint + "\n")

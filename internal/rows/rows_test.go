@@ -80,7 +80,7 @@ func fullNetwork() model.Network {
 }
 
 func TestNetworkSectionTitles(t *testing.T) {
-	got := titles(Network(fullNetwork(), zzt))
+	got := titles(Network(fullNetwork(), zzt, model.Management{}))
 	want := []string{"IN THE PATH", "TRUST", "ROUTE", "TLS CHECK"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("titles = %v, want %v", got, want)
@@ -88,7 +88,7 @@ func TestNetworkSectionTitles(t *testing.T) {
 }
 
 func TestNetworkRows(t *testing.T) {
-	ss := Network(fullNetwork(), zzt)
+	ss := Network(fullNetwork(), zzt, model.Management{})
 	eq(t, "IN THE PATH", cells(section(t, ss, "IN THE PATH")), []string{
 		"●|System proxy|HTTPS proxy.example.com:8080, PAC http://example.com/proxy.pac",
 		"○|VPN|Corp VPN|Disconnected  (com.example.vpn)",
@@ -115,17 +115,17 @@ func TestNetworkRows(t *testing.T) {
 
 func TestNetworkExpiryDateIsInTheGivenZone(t *testing.T) {
 	n := model.Network{CAs: []model.CACert{{Subject: "x", NotAfter: time.Date(2033, 6, 30, 1, 0, 0, 0, time.UTC)}}}
-	if got := cells(section(t, Network(n, zzt), "TRUST"))[0]; got != "●|Extra CA|x|expires 2033-06-29" {
+	if got := cells(section(t, Network(n, zzt, model.Management{}), "TRUST"))[0]; got != "●|Extra CA|x|expires 2033-06-29" {
 		t.Errorf("ZZT: %q", got)
 	}
-	if got := cells(section(t, Network(n, nil), "TRUST"))[0]; got != "●|Extra CA|x|expires 2033-06-30" {
+	if got := cells(section(t, Network(n, nil, model.Management{}), "TRUST"))[0]; got != "●|Extra CA|x|expires 2033-06-30" {
 		t.Errorf("nil location must mean UTC: %q", got)
 	}
 }
 
 func TestNetworkEmptySuccessfulListsAreNone(t *testing.T) {
 	n := model.Network{Proxy: model.Proxy{Known: true}, Firewall: model.On}
-	ss := Network(n, zzt)
+	ss := Network(n, zzt, model.Management{})
 	eq(t, "IN THE PATH", cells(section(t, ss, "IN THE PATH")), []string{
 		"○|System proxy|none", "○|VPN|none", "○|Network ext|none", "○|Managed payload|none",
 	})
@@ -144,7 +144,7 @@ func TestNetworkErrorsOnEmptyListsReplaceNone(t *testing.T) {
 		TunnelsErr: "empty ifconfig -l output", FirewallErr: "unrecognised socketfilterfw output",
 		Firewall: model.Unknown,
 	}
-	ss := Network(n, zzt)
+	ss := Network(n, zzt, model.Management{})
 	eq(t, "IN THE PATH", cells(section(t, ss, "IN THE PATH")), []string{
 		"?|System proxy|unknown|(scutil exit 1)",
 		"?|VPN|unknown|(scutil exit 1)",
@@ -173,7 +173,7 @@ func TestNetworkErrorNextToData(t *testing.T) {
 		Tunnels: []string{"utun0"}, TunnelsErr: "late failure",
 		Firewall: model.On,
 	}
-	ss := Network(n, zzt)
+	ss := Network(n, zzt, model.Management{})
 	in := cells(section(t, ss, "IN THE PATH"))
 	eq(t, "VPN rows", in[1:3], []string{
 		"●|VPN|Corp VPN|Connected  (com.example.vpn)",
@@ -194,7 +194,7 @@ func TestNetworkErrorNextToData(t *testing.T) {
 }
 
 func TestNetworkProxyUnknownWithoutError(t *testing.T) {
-	got := cells(section(t, Network(model.Network{}, zzt), "IN THE PATH"))[0]
+	got := cells(section(t, Network(model.Network{}, zzt, model.Management{}), "IN THE PATH"))[0]
 	if got != "?|System proxy|unknown" {
 		t.Errorf("row = %q", got)
 	}
@@ -202,7 +202,7 @@ func TestNetworkProxyUnknownWithoutError(t *testing.T) {
 
 func TestNetworkErrorTextIsOneLine(t *testing.T) {
 	n := model.Network{Proxy: model.Proxy{Err: "first line\nsecond line"}}
-	r := section(t, Network(n, zzt), "IN THE PATH").Rows[0]
+	r := section(t, Network(n, zzt, model.Management{}), "IN THE PATH").Rows[0]
 	if r.Cells[2] != "(first line)" {
 		t.Errorf("cells = %q", r.Cells)
 	}
@@ -222,7 +222,7 @@ func TestNetworkTunnelNames(t *testing.T) {
 	}
 	for _, c := range cases {
 		n := model.Network{Tunnels: c.tunnels}
-		route := cells(section(t, Network(n, zzt), "ROUTE"))
+		route := cells(section(t, Network(n, zzt, model.Management{}), "ROUTE"))
 		if got := route[2]; got != c.want {
 			t.Errorf("%v: %q, want %q", c.tunnels, got, c.want)
 		}
@@ -242,7 +242,7 @@ func TestNetworkFirewall(t *testing.T) {
 		{model.Network{Firewall: model.Unknown, FirewallErr: "socketfilterfw exit 1"}, "?|Firewall|unknown|(socketfilterfw exit 1)"},
 	}
 	for _, c := range cases {
-		route := cells(section(t, Network(c.n, zzt), "ROUTE"))
+		route := cells(section(t, Network(c.n, zzt, model.Management{}), "ROUTE"))
 		if got := route[len(route)-1]; got != c.want {
 			t.Errorf("%+v: %q, want %q", c.n, got, c.want)
 		}
@@ -250,7 +250,7 @@ func TestNetworkFirewall(t *testing.T) {
 }
 
 func TestNetworkDetails(t *testing.T) {
-	ss := Network(fullNetwork(), zzt)
+	ss := Network(fullNetwork(), zzt, model.Management{})
 	in := section(t, ss, "IN THE PATH")
 	if got, want := in.Rows[0].Detail, []string{"HTTPS proxy.example.com:8080", "PAC http://example.com/proxy.pac"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("proxy detail = %q", got)
@@ -273,13 +273,13 @@ func TestNetworkDetails(t *testing.T) {
 
 func TestDetailNeverExceedsThreeLines(t *testing.T) {
 	n := model.Network{Proxy: model.Proxy{Known: true, Enabled: true, Details: []string{"a", "b", "c", "d", "e"}}}
-	if got := section(t, Network(n, zzt), "IN THE PATH").Rows[0].Detail; len(got) != 3 {
+	if got := section(t, Network(n, zzt, model.Management{}), "IN THE PATH").Rows[0].Detail; len(got) != 3 {
 		t.Errorf("detail = %q, want 3 lines", got)
 	}
 }
 
 func TestNetworkHints(t *testing.T) {
-	ss := Network(fullNetwork(), zzt)
+	ss := Network(fullNetwork(), zzt, model.Management{})
 	in := section(t, ss, "IN THE PATH")
 	for _, i := range []int{0, 1, 3} { // proxy, VPN, network extension
 		if in.Rows[i].Hint == "" {
@@ -305,7 +305,7 @@ func TestNetworkTLSResults(t *testing.T) {
 	n := model.Network{TLS: tlsResults()}
 	at := time.Date(2026, 1, 15, 17, 0, 0, 0, time.UTC)
 	n.TLSCheckedAt = &at
-	eq(t, "TLS CHECK", cells(section(t, Network(n, zzt), "TLS CHECK")), []string{
+	eq(t, "TLS CHECK", cells(section(t, Network(n, zzt, model.Management{}), "TLS CHECK")), []string{
 		"|TLS check|10:00:00, as seen by this process",
 		"●|www.google.com|LOCAL CA|ca.office.example.com",
 		"○|www.apple.com|public|Apple Inc.",
@@ -319,7 +319,7 @@ func TestNetworkTLSDetail(t *testing.T) {
 	n := model.Network{TLS: tlsResults()}
 	at := time.Now()
 	n.TLSCheckedAt = &at
-	rs := section(t, Network(n, zzt), "TLS CHECK").Rows
+	rs := section(t, Network(n, zzt, model.Management{}), "TLS CHECK").Rows
 	if got, want := rs[1].Detail, []string{"issuer Example Corp", "issuer CN ca.office.example.com", "matches System-keychain CA ca.office.example.com"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("local CA detail = %q, want %q", got, want)
 	}
@@ -331,7 +331,7 @@ func TestNetworkTLSDetail(t *testing.T) {
 func TestNetworkTLSNilLocationIsUTC(t *testing.T) {
 	at := time.Date(2026, 1, 15, 17, 0, 0, 0, time.UTC)
 	n := model.Network{TLSCheckedAt: &at}
-	if got := cells(section(t, Network(n, nil), "TLS CHECK"))[0]; got != "|TLS check|17:00:00, as seen by this process" {
+	if got := cells(section(t, Network(n, nil, model.Management{}), "TLS CHECK"))[0]; got != "|TLS check|17:00:00, as seen by this process" {
 		t.Errorf("row = %q", got)
 	}
 }
@@ -341,7 +341,7 @@ func TestNoRowSaysIntercepted(t *testing.T) {
 	n.TLS = tlsResults()
 	at := time.Now()
 	n.TLSCheckedAt = &at
-	all := Network(n, zzt)
+	all := Network(n, zzt, model.Management{})
 	all = append(all, Device(fullManagement(), n)...)
 	all = append(all, Browser(fullBrowser())...)
 	for _, s := range all {
@@ -526,7 +526,7 @@ func TestMarkersAreFromTheFixedSet(t *testing.T) {
 // A cell that is empty keeps its column: the interface never lands under the gateway.
 func TestRouteWithoutAGatewayKeepsTheInterfaceInItsColumn(t *testing.T) {
 	n := model.Network{Routes: []model.Route{{Interface: "en0"}}}
-	got := cells(section(t, Network(n, zzt), TitleRoute))
+	got := cells(section(t, Network(n, zzt, model.Management{}), TitleRoute))
 	if !slices.Contains(got, "|Default route|—|en0") {
 		t.Errorf("ROUTE = %q", got)
 	}
@@ -543,7 +543,7 @@ func TestVPNMarkerFollowsTheState(t *testing.T) {
 	} {
 		n := model.Network{VPNs: []model.VPN{{Name: "Corp VPN", State: state}}}
 		var got string
-		for _, r := range section(t, Network(n, zzt), TitleInPath).Rows {
+		for _, r := range section(t, Network(n, zzt, model.Management{}), TitleInPath).Rows {
 			if r.Cells[0] == "VPN" {
 				got = r.Marker
 			}
@@ -557,7 +557,7 @@ func TestVPNMarkerFollowsTheState(t *testing.T) {
 func TestTLSResultWithNoIssuerIsUnknownNotPublic(t *testing.T) {
 	at := time.Now()
 	n := model.Network{TLSCheckedAt: &at, TLS: []model.TLSResult{{Host: "a.example.com"}, {Host: "b.example.com", IssuerCN: "Only CN"}}}
-	rs := section(t, Network(n, zzt), TitleTLS).Rows
+	rs := section(t, Network(n, zzt, model.Management{}), TitleTLS).Rows
 	if got := rs[1]; got.Marker != MarkerUnknown || strings.Contains(strings.Join(got.Cells, " "), "public") {
 		t.Errorf("empty issuer row = %+v, want an unknown row", got)
 	}
@@ -876,12 +876,13 @@ func TestBrowserNames(t *testing.T) {
 	}
 }
 
-// The deprecated Management builder keeps its old sections for the callers outside
-// this package that still use it.
-func TestManagementShimKeepsItsSections(t *testing.T) {
-	got := titles(Management(fullManagement()))
-	want := []string{"ENROLLMENT", "PROFILES", "MANAGED DOMAINS", "SECURITY EXTENSIONS", "BROWSER"}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("titles = %v, want %v", got, want)
+// Device and Browser are the whole of what the one Management view used to be.
+func TestDeviceAndBrowserSections(t *testing.T) {
+	m := fullManagement()
+	if got, want := titles(Device(m, model.Network{})), []string{TitleEnrollment, TitleProfiles, TitleDomains, TitleEndpointSecurity, TitleOtherExtensions}; !reflect.DeepEqual(got, want) {
+		t.Errorf("Device titles = %v, want %v", got, want)
+	}
+	if got, want := titles(Browser(m)), []string{TitleCloudManagement, TitleBrowserExtensions}; !reflect.DeepEqual(got, want) {
+		t.Errorf("Browser titles = %v, want %v", got, want)
 	}
 }

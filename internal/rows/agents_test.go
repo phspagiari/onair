@@ -32,7 +32,7 @@ func TestAgentRowsNeverShowFlows(t *testing.T) {
 		Agent: "Example Agent", Adapter: "example", TrafficScope: model.ScopeWeb, AppRules: []model.AgentAppRule{},
 		Flows: []model.AgentFlow{{Process: "exampleapp", Host: "chat.example.com", Port: 443, Decision: model.FlowSteered}},
 	}}}
-	for _, s := range Network(n, nil) {
+	for _, s := range Network(n, nil, model.Management{}) {
 		for _, r := range s.Rows {
 			if strings.Contains(strings.Join(append(r.Cells, r.Detail...), " "), "chat.example.com") {
 				t.Errorf("flow host in a Network row: %+v", r)

@@ -134,7 +134,7 @@ type PostureInput struct {
 }
 
 // Posture runs sysext.List once, then management.Collect and network.Collect, which
-// share its result and the profiles, browserext.Collect for the Management view's
+// share its result and the profiles, browserext.Collect for the Browser view's
 // browser extensions and policy, and reads the Network Extension configurations
 // through in.ReadFile, then the traffic agents those configurations and extensions
 // reveal, through in.ReadFile and in.ReadTail. The certificates are the raw

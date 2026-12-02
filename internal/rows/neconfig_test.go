@@ -24,7 +24,7 @@ func neCfg(kind, name string) model.NEConfig {
 
 func inPath(t *testing.T, n model.Network) Section {
 	t.Helper()
-	return section(t, Network(n, nil), TitleInPath)
+	return section(t, Network(n, nil, model.Management{}), TitleInPath)
 }
 
 // configRows is the rows of IN THE PATH that came from a configuration (or its source error).
@@ -307,7 +307,7 @@ func TestNEConfigRowsDoNotMutateTheirInput(t *testing.T) {
 	c.Providers = []string{"com.example\x1b[2J"}
 	n := model.Network{Configurations: []model.NEConfig{c}, ConfigurationsErr: "x\x1b[2J"}
 	want := model.Network{Configurations: []model.NEConfig{c}, ConfigurationsErr: "x\x1b[2J"}
-	Network(n, nil)
+	Network(n, nil, model.Management{})
 	if !reflect.DeepEqual(n, want) {
 		t.Error("building rows changed the model it was given")
 	}
@@ -432,28 +432,37 @@ func TestRoleEndpointSecurityDetail(t *testing.T) {
 		{Category: "network_extension", TeamID: "AAAAAAAAAA", BundleID: "com.example.vpn.nwextension", Version: "3.2.1/3210", State: "activated enabled", Active: true},
 		{Category: "driver_extension", BundleID: "com.example.driver", State: "activated enabled"},
 	}}
-	rs := section(t, Management(m), TitleExtensions).Rows
-	if want := []string{esPhrase, "team BBBBBBBBBB", "version 4.22/120.55"}; !reflect.DeepEqual(rs[0].Detail, want) {
-		t.Errorf("endpoint_security detail = %q, want %q", rs[0].Detail, want)
+	// network_extension is moved to the Network view only when the network part lists it;
+	// here it stays on the Device side with the driver.
+	dev := Device(m, model.Network{})
+	es := section(t, dev, TitleEndpointSecurity).Rows
+	rs := section(t, dev, TitleOtherExtensions).Rows
+	if len(es) != 1 || len(rs) != 2 {
+		t.Fatalf("endpoint security rows %d, other rows %d", len(es), len(rs))
+	}
+	if want := []string{esPhrase, "team BBBBBBBBBB", "version 4.22/120.55"}; !reflect.DeepEqual(es[0].Detail, want) {
+		t.Errorf("endpoint_security detail = %q, want %q", es[0].Detail, want)
 	}
 	if esPhrase != "sees process launches and file events" {
 		t.Errorf("esPhrase = %q", esPhrase)
 	}
-	if want := []string{"team AAAAAAAAAA", "version 3.2.1/3210", "network_extension"}; !reflect.DeepEqual(rs[1].Detail, want) {
-		t.Errorf("network_extension detail = %q, want %q", rs[1].Detail, want)
+	if want := []string{"team AAAAAAAAAA", "version 3.2.1/3210"}; !reflect.DeepEqual(rs[0].Detail, want) {
+		t.Errorf("network_extension detail = %q, want %q", rs[0].Detail, want)
 	}
-	if want := []string{"driver_extension"}; !reflect.DeepEqual(rs[2].Detail, want) {
-		t.Errorf("driver_extension detail = %q, want %q", rs[2].Detail, want)
+	if want := []string{"team BBBBBBBBBB", "version 4.22/120.55"}; reflect.DeepEqual(rs[0].Detail, want) {
+		t.Errorf("an other extension must not carry the endpoint-security phrase: %q", rs[0].Detail)
 	}
-	// The cells do not change.
-	if got := strings.Join(rs[0].Cells, "|"); got != "Security ext|com.example.edr.agent|endpoint_security  activated enabled" {
+	if want := []string(nil); !reflect.DeepEqual(rs[1].Detail, want) {
+		t.Errorf("driver_extension detail = %q, want %q", rs[1].Detail, want)
+	}
+	if got := strings.Join(es[0].Cells, "|"); got != "Security ext|com.example.edr.agent|activated enabled" {
 		t.Errorf("cells = %q", got)
 	}
 }
 
 func TestRoleEndpointSecurityWithoutTeamOrVersion(t *testing.T) {
 	m := model.Management{Extensions: []model.SystemExtension{{Category: "endpoint_security", BundleID: "com.example.edr.agent"}}}
-	got := section(t, Management(m), TitleExtensions).Rows[0].Detail
+	got := section(t, Device(m, model.Network{}), TitleEndpointSecurity).Rows[0].Detail
 	if want := []string{esPhrase}; !reflect.DeepEqual(got, want) {
 		t.Errorf("detail = %q, want %q", got, want)
 	}
@@ -464,7 +473,7 @@ func TestNEConfigDNSProxyScopeIsNotRead(t *testing.T) {
 	n := model.Network{Proxy: model.Proxy{Known: true}, Firewall: model.Off, Configurations: []model.NEConfig{
 		{Name: "Example DNS", Kind: model.NEKindDNSProxy, Enabled: &on},
 	}}
-	for _, sec := range Network(n, nil) {
+	for _, sec := range Network(n, nil, model.Management{}) {
 		for _, r := range sec.Rows {
 			if r.Cells[0] != labelDNSProxy {
 				continue
