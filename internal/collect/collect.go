@@ -6,10 +6,14 @@ import (
 	"crypto/x509"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/phspagiari/onair/internal/agents"
+	"github.com/phspagiari/onair/internal/agents/source"
+	"github.com/phspagiari/onair/internal/apps"
 	"github.com/phspagiari/onair/internal/browser"
 	"github.com/phspagiari/onair/internal/browserext"
 	"github.com/phspagiari/onair/internal/format"
@@ -36,6 +40,10 @@ type Options struct {
 	ReadDir  func(string) ([]os.DirEntry, error) // lists /Library/Managed Preferences; nil marks the domains unknown
 	TLS      bool                                // run the on-demand TLS check (the only network connection onair makes)
 	Chain    network.ChainFunc                   // dials one host for the TLS check; used only when TLS is set
+
+	ReadTail source.ReadTail // reads the end of a traffic agent's log; nil marks the flows unknown
+	TLSHosts []string        // validated hosts for the TLS check; empty = the app's hosts, else network.TLSHosts
+	UID      int             // onair's own user id, to tell which of an app's processes lsof cannot see
 }
 
 // AttachPIDs fills Hold.PIDs for every active hold. When the process list cannot be
@@ -119,13 +127,15 @@ type PostureInput struct {
 	ReadDir  func(string) ([]os.DirEntry, error) // lists /Library/Managed Preferences; nil marks the domains unknown
 	ReadFile browser.ReadFile                    // reads the posture sources kept in files; nil marks them unknown
 	Home     string                              // the user's home directory
+	ReadTail source.ReadTail                     // reads the end of a traffic agent's log; nil marks the flows unknown
 }
 
 // Posture runs sysext.List once, then management.Collect and network.Collect, which
 // share its result and the profiles, browserext.Collect for the Management view's
 // browser extensions and policy, and reads the Network Extension configurations
-// through in.ReadFile. The certificates are the raw System-keychain CAs
-// the TLS check compares chains against.
+// through in.ReadFile, then the traffic agents those configurations and extensions
+// reveal, through in.ReadFile and in.ReadTail. The certificates are the raw
+// System-keychain CAs the TLS check compares chains against.
 func Posture(ctx context.Context, r runner.Runner, in PostureInput) (model.Network, model.Management, []*x509.Certificate) {
 	readDir := in.ReadDir
 	if readDir == nil {
@@ -136,6 +146,7 @@ func Posture(ctx context.Context, r runner.Runner, in PostureInput) (model.Netwo
 	mgmt.BrowserExtensions, mgmt.BrowserProfileErrs, mgmt.Browsers = browserext.Collect(in.Home, in.ReadFile)
 	net, certs := network.Collect(ctx, r, exts, extsErr, profiles, profilesErr)
 	net.Configurations, net.ConfigurationsErr = configurations(in.ReadFile)
+	net.Agents = agents.Collect(net, source.Inputs{ReadFile: in.ReadFile, ReadTail: in.ReadTail})
 	return net, mgmt, certs
 }
 
@@ -155,6 +166,23 @@ func configurations(read browser.ReadFile) ([]model.NEConfig, string) {
 // Snapshot runs every collector once. A failing collector never fails the snapshot:
 // it marks its own part unknown and records the error.
 func Snapshot(ctx context.Context, r runner.Runner, res *procs.Resolver, opt Options) model.Snapshot {
+	snap, _, _ := collectSnapshot(ctx, r, res, opt, "")
+	return snap
+}
+
+// SnapshotApp is Snapshot plus the exposure of the one running application query
+// names. The TLS check, when asked for, runs once, against opt.TLSHosts, else the
+// application's five hosts with the most flows, else network.TLSHosts; its result is
+// in both the snapshot and the exposure. err is set only when query does not name
+// exactly one running application (or the process list cannot be read).
+func SnapshotApp(ctx context.Context, r runner.Runner, res *procs.Resolver, opt Options, query string) (model.Snapshot, model.AppExposure, error) {
+	return collectSnapshot(ctx, r, res, opt, query)
+}
+
+// appTLSHosts is how many of an application's hosts the TLS check connects to.
+const appTLSHosts = 5
+
+func collectSnapshot(ctx context.Context, r runner.Runner, res *procs.Resolver, opt Options, query string) (model.Snapshot, model.AppExposure, error) {
 	now := opt.Now
 	if now == nil {
 		now = time.Now
@@ -177,14 +205,38 @@ func Snapshot(ctx context.Context, r runner.Runner, res *procs.Resolver, opt Opt
 	}()
 
 	// The posture sources (system extensions, profiles, network) are slow and
-	// independent of the sensors: run them beside the rest, and the TLS check after them.
+	// independent of the sensors: run them beside the rest, then the application's
+	// exposure, which needs the agents, and the TLS check last.
+	var (
+		exposure model.AppExposure
+		appErr   error
+	)
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
 		var certs []*x509.Certificate
-		snap.Network, snap.Management, certs = Posture(ctx, r, PostureInput{ReadDir: opt.ReadDir, ReadFile: opt.ReadFile, Home: opt.Home})
+		snap.Network, snap.Management, certs = Posture(ctx, r, PostureInput{ReadDir: opt.ReadDir, ReadFile: opt.ReadFile, Home: opt.Home, ReadTail: opt.ReadTail})
+		hosts := opt.TLSHosts
+		if query != "" {
+			exposure, appErr = apps.Expose(ctx, r, query, apps.Inputs{
+				BundleID: bundleIDOf(res),
+				Root:     opt.Root,
+				UID:      opt.UID,
+				Network:  snap.Network,
+			})
+			if appErr != nil {
+				return
+			}
+			if len(hosts) == 0 {
+				hosts = network.AppTLSHosts(exposure.Hosts, appTLSHosts)
+			}
+		}
 		if opt.TLS {
-			RunTLSCheck(ctx, &snap.Network, certs, opt.Chain, now)
+			RunTLSCheckHosts(ctx, &snap.Network, certs, opt.Chain, now, hosts)
+			if query != "" {
+				exposure.TLS = append([]model.TLSResult{}, snap.Network.TLS...)
+				exposure.TLSCheckedAt = snap.Network.TLSCheckedAt
+			}
 		}
 	}()
 
@@ -200,7 +252,19 @@ func Snapshot(ctx context.Context, r runner.Runner, res *procs.Resolver, opt Opt
 
 	wg.Wait()
 	EmptySlices(&snap)
-	return snap
+	if appErr != nil {
+		return snap, model.AppExposure{}, appErr
+	}
+	return snap, exposure, nil
+}
+
+// bundleIDOf reads a bundle directory's identifier through res, which caches it. The
+// resolver answers for a bundle's main executable, so it is asked about a path inside
+// <dir>/Contents/MacOS; nothing is read but <dir>/Contents/Info.plist.
+func bundleIDOf(res *procs.Resolver) func(dir string) string {
+	return func(dir string) string {
+		return res.BundleID(filepath.Join(dir, "Contents", "MacOS", "main"))
+	}
 }
 
 // EmptySlices turns the nil slices of Snapshot.Network and Snapshot.Management into
@@ -219,6 +283,15 @@ func EmptySlices(s *model.Snapshot) {
 	n.Routes = orEmpty(n.Routes)
 	n.Tunnels = orEmpty(n.Tunnels)
 	n.TLS = orEmpty(n.TLS)
+	n.Agents = orEmpty(n.Agents)
+	for i := range n.Agents {
+		a := &n.Agents[i]
+		a.BundleIDs = orEmpty(a.BundleIDs)
+		a.AppRules = orEmpty(a.AppRules)
+		for j := range a.AppRules {
+			a.AppRules[j].Hosts = orEmpty(a.AppRules[j].Hosts)
+		}
+	}
 	n.Configurations = orEmpty(n.Configurations)
 	for i := range n.Configurations {
 		c := &n.Configurations[i]
@@ -257,12 +330,21 @@ func orEmpty[T any](s []T) []T {
 // --tls` and the live view's t key, so both print the same verdicts. This is the only
 // place a network connection can start, and only through chain.
 func RunTLSCheck(ctx context.Context, n *model.Network, localCAs []*x509.Certificate, chain network.ChainFunc, now func() time.Time) {
+	RunTLSCheckHosts(ctx, n, localCAs, chain, now, nil)
+}
+
+// RunTLSCheckHosts is RunTLSCheck against hosts, which the caller has validated
+// (network.TLSHostList or network.AppTLSHosts); empty hosts means network.TLSHosts.
+func RunTLSCheckHosts(ctx context.Context, n *model.Network, localCAs []*x509.Certificate, chain network.ChainFunc, now func() time.Time, hosts []string) {
+	if len(hosts) == 0 {
+		hosts = network.TLSHosts
+	}
 	if chain == nil {
 		chain = func(context.Context, string) ([]*x509.Certificate, error) {
 			return nil, errors.New("no TLS dialer configured")
 		}
 	}
-	n.TLS = network.CheckTLS(ctx, chain, network.TLSHosts, localCAs)
+	n.TLS = network.CheckTLS(ctx, chain, hosts, localCAs)
 	if n.CAsErr != "" {
 		// The CA list is incomplete, so "no local CA matched" proves nothing: a match
 		// still stands, every other result is unknown.
