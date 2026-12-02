@@ -83,6 +83,33 @@ Two things are worth knowing before reading anything into it:
 `LOCAL CA` is evidence of where a chain comes from. It is not proof of
 interception.
 
+## Can it tell whether my messages are being read?
+
+Not directly, and nothing on the wire can. End-to-end encrypted messengers
+encrypt each message on the device, inside whatever TLS session carries it. A
+TLS-inspecting proxy that decrypts the session sees ciphertext and metadata
+(which servers, when and how much), not the messages. Many such proxies also
+exempt these apps altogether.
+
+The messages are plaintext on the endpoint, so onair shows who could read them
+there:
+
+- **Browser extensions** (Management view, `BROWSER`): enabled
+  Chromium-family extensions that can read every site, which includes a
+  messenger's web app, those that browser policy force-installed, and whether
+  the browser is enrolled in cloud management.
+- **Network Extension configurations** (Network view): which content filters,
+  app tunnels and DNS proxies are configured, whether a configuration profile
+  installed them, and their per-app list. `no per-app list` is not "all apps":
+  an app proxy can choose flows at runtime, and the configuration does not say
+  which.
+- **Endpoint security clients** (Management view): extensions that see process
+  launches and file events.
+- **Screen capture** (Live view): which application holds it right now.
+
+It does not show Accessibility or other privacy permissions, which need Full
+Disk Access to read, and it does not read Safari or Firefox extensions.
+
 ## Can it turn things off?
 
 No, and that is on purpose. For a selected row the Selected strip shows what
