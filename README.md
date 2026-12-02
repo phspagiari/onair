@@ -267,7 +267,7 @@ user; or by reading a file.
 | MDM enrollment, profiles | `/usr/bin/profiles status -type enrollment`, `system_profiler SPConfigurationProfileDataType` |
 | Managed preference domains | File names in `/Library/Managed Preferences` |
 | Browser site | A Chromium browser's `Local State` and per-profile `Preferences` |
-| Browser extensions, browser policy | A Chromium browser's per-profile `Secure Preferences`, and `/Library/Managed Preferences/<domain>.plist` for Chrome, Edge and Brave |
+| Browser extensions, browser policy | A Chromium browser's `Local State` and per-profile `Secure Preferences` (or `Preferences`); an extension's `manifest.json` and `_locales/<locale>/messages.json` when its name is a placeholder; `/Library/Managed Preferences/<domain>.plist` and `/Library/Managed Preferences/<user>/<domain>.plist` for Chrome, Edge and Brave |
 
 **Sensors.** Control Center writes a line to the unified log every time the set of sensor holders
 changes, and each line is the complete set:
@@ -325,7 +325,8 @@ same snapshot with the keys `taken_at`, `host`, `sensors`, `services`, `listener
 - **Browser extensions are read for Chromium-family browsers only.** Safari and Firefox are not
   read. The Edge and Brave policy keys are unverified, and Arc and Chromium have no policy file
   read. An extension granted one site only, such as one messenger's, is in the JSON `hosts` but is
-  not flagged.
+  not flagged. Cloud management is read from the managed-preferences plist only; an enrollment
+  delivered another way is not seen, so a missing `Cloud managed` row does not prove there is none.
 - **History is noisy.** An application that reopens a sensor rapidly produces many short
   intervals; nothing merges them yet.
 

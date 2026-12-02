@@ -107,7 +107,7 @@ view renders as `unknown`. None of them guesses.
 | Extra CAs | `security find-certificate -a -p /Library/Keychains/System.keychain` | PEM blocks; only certificates with `IsCA`; blocks Go cannot parse are counted, and the list is marked incomplete |
 | Browser extensions | none (file read) of each Chromium-family browser's `Local State`, then per profile `Secure Preferences`, falling back to `Preferences` | `extensions.settings`, entry by entry: `location`, `active_permissions` hosts, `manifest` name and version, `disable_reasons` and `state`, `path`. A profile that cannot be read is a `?` row, never "no extensions". See [Browser extensions](#browser-extensions-and-policy) |
 | Browser extension names | none (file read) of the extension's `manifest.json` and `_locales/<locale>/messages.json` | Only when the name is missing or `__MSG_key__`; a relative `path` stays under the profile's `Extensions` directory and the locale is a plain token; falls back to the extension id |
-| Browser policy | none (file read) of `/Library/Managed Preferences/<domain>.plist` and `/Library/Managed Preferences/<user>/<domain>.plist`, for Chrome, Edge and Brave | `ExtensionInstallForcelist`, `ExtensionSettings` (`installation_mode` of `force_installed` or `normal_installed`) and the presence of `CloudManagementEnrollmentToken`, whose value is never decoded. A missing file is no policy |
+| Browser policy | none (file read) of `/Library/Managed Preferences/<domain>.plist` and `/Library/Managed Preferences/<user>/<domain>.plist`, for Chrome, Edge and Brave | `ExtensionInstallForcelist`, `ExtensionSettings` (`installation_mode` of `force_installed` or `normal_installed`) and the presence of `CloudManagementEnrollmentToken`, whose value is never copied out of the decoder. A missing file is no policy |
 
 The traffic-path filter keeps every `network_extension`, and any other system
 extension whose name or bundle id contains `proxy`, `vpn`, `filter`, `tunnel`
@@ -240,7 +240,8 @@ first category it does not expect and hides every site.
 `internal/browserext` answers one question: which extensions in a Chromium-family
 browser can read every site, or were put there by policy. It reads files only,
 through the injected reader, and opens no path outside the browser data
-directory, the extension's own directory and `/Library/Managed Preferences`.
+directory, `/Library/Managed Preferences`, and the directory of an unpacked
+extension (the only case where an absolute `path` is followed).
 
 Each entry of `extensions.settings` carries Chromium's `location`, which says
 where the extension came from: 1 is `user`, 7 and 9 are `policy`, 4 and 8 are
@@ -253,9 +254,11 @@ every site when a pattern is `<all_urls>` or has the scheme `*`, `http` or
 `https` and a host of exactly `*`. `*.example.com` is not every site.
 
 A browser is shown as cloud managed when `CloudManagementEnrollmentToken` is
-present in its policy plist. The plist is decoded with an unmarshaler that
-never materialises that value, so a canary test can assert the token appears
-nowhere in the snapshot, the rows or the JSON. Arc and Chromium have no policy
+present in its policy plist. The key is decoded into a type whose unmarshaler
+never asks for the value, so the token is never copied out of the plist
+decoder into an onair value, and a parse error is fixed text rather than the
+decoder's message, which could quote the file. A canary test asserts the token
+appears nowhere in the snapshot, the rows or the JSON. Arc and Chromium have no policy
 file read, and the Edge and Brave keys are unverified.
 
 The Management view shows an enabled, non-component extension only when it can
