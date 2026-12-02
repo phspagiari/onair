@@ -24,6 +24,8 @@ import (
 
 	"github.com/phspagiari/onair/internal/management"
 	"github.com/phspagiari/onair/internal/model"
+	"github.com/phspagiari/onair/internal/neconfig"
+	"github.com/phspagiari/onair/internal/neconfig/archivetest"
 	"github.com/phspagiari/onair/internal/network"
 	"github.com/phspagiari/onair/internal/runner"
 	"github.com/phspagiari/onair/internal/sysext"
@@ -832,5 +834,71 @@ func TestSnapshotSurvivesEveryPostureCollectorFailing(t *testing.T) {
 	}
 	if strings.Contains(string(b), "null") {
 		t.Errorf("JSON contains null: %s", b)
+	}
+}
+
+// ---- Network Extension configurations
+
+func TestPostureReadsTheNetworkExtensionConfigurations(t *testing.T) {
+	b := archivetest.New()
+	provider := b.Obj("NEFilterProviderConfiguration", map[string]any{"DataProviderBundleIdentifier": "com.example.filter.data"})
+	b.Config("11111111-2222-3333-4444-555555555555", map[string]any{
+		"Name": "Example Filter", "ContentFilter": b.Obj("NEContentFilter", map[string]any{"Enabled": true, "Provider": provider}),
+	})
+	data := b.Bytes()
+	var asked []string
+	read := func(p string) ([]byte, error) { asked = append(asked, p); return data, nil }
+	f := &runner.Fake{Responses: postureResponses(nil)}
+	n, _, _ := Posture(context.Background(), f, PostureInput{ReadDir: readDirFrom(managedPrefs), ReadFile: read})
+	if n.ConfigurationsErr != "" || len(n.Configurations) != 1 || n.Configurations[0].Name != "Example Filter" {
+		t.Errorf("configurations %+v err %q", n.Configurations, n.ConfigurationsErr)
+	}
+	if !slices.Equal(asked, []string{neconfig.Path}) {
+		t.Errorf("read %v, want only %s", asked, neconfig.Path)
+	}
+}
+
+func TestPostureConfigurationSources(t *testing.T) {
+	cases := map[string]struct {
+		read    func(string) ([]byte, error)
+		wantErr bool
+	}{
+		"nil reader is unknown": {nil, true},
+		"missing file is empty": {func(p string) ([]byte, error) {
+			return nil, &fs.PathError{Op: "open", Path: p, Err: fs.ErrNotExist}
+		}, false},
+		"permission is unknown": {func(p string) ([]byte, error) {
+			return nil, &fs.PathError{Op: "open", Path: p, Err: fs.ErrPermission}
+		}, true},
+		"garbage is unknown": {func(string) ([]byte, error) { return []byte("not a plist"), nil }, true},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := &runner.Fake{Responses: postureResponses(nil)}
+			n, _, _ := Posture(context.Background(), f, PostureInput{ReadDir: readDirFrom(managedPrefs), ReadFile: c.read})
+			if (n.ConfigurationsErr != "") != c.wantErr {
+				t.Errorf("ConfigurationsErr = %q, want error %v", n.ConfigurationsErr, c.wantErr)
+			}
+			if n.Configurations == nil || len(n.Configurations) != 0 {
+				t.Errorf("Configurations = %#v, want an empty list", n.Configurations)
+			}
+			if !n.Proxy.Known || len(n.Extensions) != 1 {
+				t.Errorf("other sources must be unaffected: %+v", n)
+			}
+		})
+	}
+}
+
+func TestEmptySlicesCoversConfigurations(t *testing.T) {
+	s := model.Snapshot{Network: model.Network{Configurations: []model.NEConfig{{Name: "Example Filter"}}}}
+	EmptySlices(&s)
+	c := s.Network.Configurations[0]
+	if c.Providers == nil || c.PerApp == nil || c.ExceptionApps == nil || c.ExcludedDomains == nil {
+		t.Errorf("nil slices left: %#v", c)
+	}
+	var empty model.Snapshot
+	EmptySlices(&empty)
+	if empty.Network.Configurations == nil {
+		t.Error("Configurations stays nil")
 	}
 }

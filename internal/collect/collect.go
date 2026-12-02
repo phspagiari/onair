@@ -16,6 +16,7 @@ import (
 	"github.com/phspagiari/onair/internal/listeners"
 	"github.com/phspagiari/onair/internal/management"
 	"github.com/phspagiari/onair/internal/model"
+	"github.com/phspagiari/onair/internal/neconfig"
 	"github.com/phspagiari/onair/internal/network"
 	"github.com/phspagiari/onair/internal/procs"
 	"github.com/phspagiari/onair/internal/runner"
@@ -121,8 +122,9 @@ type PostureInput struct {
 }
 
 // Posture runs sysext.List once, then management.Collect and network.Collect, which
-// share its result and the profiles, and browserext.Collect for the Management view's
-// browser extensions and policy. The certificates are the raw System-keychain CAs
+// share its result and the profiles, browserext.Collect for the Management view's
+// browser extensions and policy, and reads the Network Extension configurations
+// through in.ReadFile. The certificates are the raw System-keychain CAs
 // the TLS check compares chains against.
 func Posture(ctx context.Context, r runner.Runner, in PostureInput) (model.Network, model.Management, []*x509.Certificate) {
 	readDir := in.ReadDir
@@ -133,7 +135,21 @@ func Posture(ctx context.Context, r runner.Runner, in PostureInput) (model.Netwo
 	mgmt, profiles, profilesErr := management.Collect(ctx, r, readDir, exts, extsErr)
 	mgmt.BrowserExtensions, mgmt.BrowserProfileErrs, mgmt.Browsers = browserext.Collect(in.Home, in.ReadFile)
 	net, certs := network.Collect(ctx, r, exts, extsErr, profiles, profilesErr)
+	net.Configurations, net.ConfigurationsErr = configurations(in.ReadFile)
 	return net, mgmt, certs
+}
+
+// configurations reads the Network Extension configuration store. Without a file
+// reader the store is unknown, not empty.
+func configurations(read browser.ReadFile) ([]model.NEConfig, string) {
+	if read == nil {
+		return []model.NEConfig{}, "no file reader configured"
+	}
+	cs, err := neconfig.Collect(read)
+	if err != nil {
+		return []model.NEConfig{}, err.Error()
+	}
+	return cs, ""
 }
 
 // Snapshot runs every collector once. A failing collector never fails the snapshot:
