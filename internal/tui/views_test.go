@@ -136,6 +136,11 @@ func testManagement() model.Management {
 		Extensions: []model.SystemExtension{
 			{Category: "endpoint_security", TeamID: "BBBBBBBBBB", BundleID: "com.example.edr.sysext", Version: "5.2.0/9", State: "activated enabled", Enabled: true, Active: true},
 		},
+		Browsers: []model.BrowserManagement{{Browser: "com.google.Chrome", CloudManaged: true}},
+		BrowserExtensions: []model.BrowserExtension{
+			{Browser: "com.google.Chrome", Profile: "Person 1", ProfileDir: "Default", ID: "aaaabbbbccccddddeeeeffffgggghhhh", Name: "Example Clipper",
+				Version: "1.2.3", Source: "user", Enabled: true, AllSites: true},
+		},
 	}
 }
 
@@ -430,7 +435,7 @@ func TestRefreshInPostureViewsReloadsPostureNotTheSensors(t *testing.T) {
 func TestRowKeysMoveOverRowsOnly(t *testing.T) {
 	m, _ := opened(t, 100, 30, "3", nil)
 	var seen []string
-	for range 12 {
+	for range 14 {
 		seen = append(seen, m.selectedRow().Cells[0])
 		m, _ = press(m, runes("j"))
 	}
@@ -438,7 +443,7 @@ func TestRowKeysMoveOverRowsOnly(t *testing.T) {
 		t.Errorf("selection order = %q", seen)
 	}
 	last := seen[len(seen)-1]
-	if last != "Security ext" {
+	if last != "Extension" {
 		t.Errorf("down past the end ends on %q, want the last row", last)
 	}
 	for range 20 {
@@ -468,6 +473,28 @@ func TestStripShowsDetailAndHintLast(t *testing.T) {
 	}
 	if !strings.Contains(strip[5], "hint:") {
 		t.Errorf("the hint is not the last content line:\n%s", got)
+	}
+}
+
+// The BROWSER section is the last of the Management view: moving down reaches its rows,
+// with their detail and hint in the Selected strip.
+func TestManagementViewScrollsToTheBrowserSection(t *testing.T) {
+	m, _ := opened(t, 100, 30, "3", nil)
+	for m.selectedRow().Cells[0] != "Extension" {
+		m, _ = press(m, runes("j"))
+	}
+	v := m.View()
+	for _, want := range []string{
+		"BROWSER", "Cloud managed", "Chrome",
+		"Example Clipper  all sites · user · Person 1",
+		"id aaaabbbbccccddddeeeeffffgggghhhh",
+		"browser Chrome",
+		"version 1.2.3",
+		"hint: chrome://extensions (or the browser's equivalent) → Remove",
+	} {
+		if !strings.Contains(v, want) {
+			t.Errorf("view lacks %q:\n%s", want, v)
+		}
 	}
 }
 

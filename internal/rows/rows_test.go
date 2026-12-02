@@ -372,7 +372,7 @@ func fullManagement() model.Management {
 
 func TestManagementSectionTitles(t *testing.T) {
 	got := titles(Management(fullManagement()))
-	want := []string{"ENROLLMENT", "PROFILES", "MANAGED DOMAINS", "SECURITY EXTENSIONS"}
+	want := []string{"ENROLLMENT", "PROFILES", "MANAGED DOMAINS", "SECURITY EXTENSIONS", "BROWSER"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("titles = %v, want %v", got, want)
 	}
@@ -557,5 +557,182 @@ func TestTLSResultWithNoIssuerIsUnknownNotPublic(t *testing.T) {
 	}
 	if got := rs[2]; got.Marker != MarkerOff || got.Cells[1] != "public" {
 		t.Errorf("a CN-only issuer is still public: %+v", got)
+	}
+}
+
+// ---- browser
+
+const (
+	idClipper = "aaaabbbbccccddddeeeeffffgggghhhh"
+	idAgent   = "iiiijjjjkkkkllllmmmmnnnnoooopppp"
+	idNotes   = "abcdefghijklmnopabcdefghijklmnop"
+	chromeID  = "com.google.Chrome"
+)
+
+func browserSection(t *testing.T, m model.Management) Section {
+	t.Helper()
+	return section(t, Management(m), TitleBrowser)
+}
+
+func TestBrowserIsTheLastManagementSection(t *testing.T) {
+	ss := Management(model.Management{})
+	if got := ss[len(ss)-1].Title; got != TitleBrowser || TitleBrowser != "BROWSER" {
+		t.Errorf("last section = %q, want BROWSER", got)
+	}
+}
+
+func TestBrowserEmptyIsOneNoneRow(t *testing.T) {
+	s := browserSection(t, model.Management{})
+	eq(t, "rows", cells(s), []string{"○|Extension|none"})
+}
+
+func TestBrowserCloudManagedRow(t *testing.T) {
+	s := browserSection(t, model.Management{Browsers: []model.BrowserManagement{
+		{Browser: chromeID, CloudManaged: true},
+		{Browser: "com.microsoft.edgemac"}, // not managed: no row
+	}})
+	eq(t, "rows", cells(s), []string{"●|Cloud managed|Chrome", "○|Extension|none"})
+	r := s.Rows[0]
+	eq(t, "detail", r.Detail, []string{chromeID, "enrollment token present; its value is not read"})
+	if r.Hint != "chrome://management (or the browser's equivalent) shows who manages the browser" {
+		t.Errorf("hint = %q", r.Hint)
+	}
+}
+
+func TestBrowserExtensionRows(t *testing.T) {
+	ext := func(f func(*model.BrowserExtension)) model.BrowserExtension {
+		e := model.BrowserExtension{Browser: chromeID, Profile: "Person 1", ProfileDir: "Default", ID: idClipper,
+			Name: "Example Clipper", Version: "1.2.3", Source: "user", Enabled: true}
+		f(&e)
+		return e
+	}
+	cases := []struct {
+		name string
+		e    model.BrowserExtension
+		want string // the third cell, or "" for no row
+	}{
+		{"all sites, user", ext(func(e *model.BrowserExtension) { e.AllSites = true }), "all sites · user · Person 1"},
+		{"policy with one host", ext(func(e *model.BrowserExtension) {
+			e.Source, e.Hosts = "policy", []string{"https://notes.example.com/*"}
+		}), "1 site · policy · Person 1"},
+		{"policy with two hosts", ext(func(e *model.BrowserExtension) {
+			e.Source, e.Hosts = "policy", []string{"https://a.example.com/*", "https://b.example.com/*"}
+		}), "2 sites · policy · Person 1"},
+		{"policy-listed user extension", ext(func(e *model.BrowserExtension) {
+			e.PolicyListed, e.Hosts = true, []string{"https://notes.example.com/*"}
+		}), "1 site · user, policy-listed · Person 1"},
+		{"policy-listed policy extension says policy once", ext(func(e *model.BrowserExtension) {
+			e.PolicyListed, e.Source, e.AllSites = true, "policy", true
+		}), "all sites · policy · Person 1"},
+		{"one host, user, not policy", ext(func(e *model.BrowserExtension) { e.Hosts = []string{"https://notes.example.com/*"} }), ""},
+		{"component all sites", ext(func(e *model.BrowserExtension) { e.Source, e.AllSites = "component", true }), ""},
+		{"component by policy", ext(func(e *model.BrowserExtension) { e.Source, e.PolicyListed = "component", true }), ""},
+		{"disabled all sites", ext(func(e *model.BrowserExtension) { e.Enabled, e.AllSites = false, true }), ""},
+		{"disabled policy", ext(func(e *model.BrowserExtension) { e.Enabled, e.Source = false, "policy" }), ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := browserSection(t, model.Management{BrowserExtensions: []model.BrowserExtension{c.e}})
+			if c.want == "" {
+				eq(t, "rows", cells(s), []string{"○|Extension|none"})
+				return
+			}
+			eq(t, "rows", cells(s), []string{"●|Extension|Example Clipper|" + c.want})
+		})
+	}
+}
+
+func TestBrowserExtensionDetailAndHint(t *testing.T) {
+	s := browserSection(t, model.Management{BrowserExtensions: []model.BrowserExtension{
+		{Browser: "com.microsoft.edgemac", Profile: "Person 1", ID: idAgent, Name: "Example Agent", Version: "7.0", Source: "policy", Enabled: true,
+			Hosts: []string{"https://notes.example.com/*"}},
+	}})
+	r := s.Rows[0]
+	eq(t, "detail", r.Detail, []string{"id " + idAgent, "browser Edge", "version 7.0"})
+	want := "chrome://extensions (or the browser's equivalent) → Remove; policy-installed extensions are removed by the administrator"
+	if r.Hint != want {
+		t.Errorf("hint = %q", r.Hint)
+	}
+}
+
+func TestBrowserExtensionOrderIsKept(t *testing.T) {
+	mk := func(name, id string) model.BrowserExtension {
+		return model.BrowserExtension{Browser: chromeID, Profile: "Person 1", ID: id, Name: name, Source: "user", Enabled: true, AllSites: true}
+	}
+	s := browserSection(t, model.Management{BrowserExtensions: []model.BrowserExtension{
+		mk("Example Notes", idNotes), mk("Example Clipper", idClipper), mk("Example Agent", idAgent),
+	}})
+	eq(t, "rows", cells(s), []string{
+		"●|Extension|Example Notes|all sites · user · Person 1",
+		"●|Extension|Example Clipper|all sites · user · Person 1",
+		"●|Extension|Example Agent|all sites · user · Person 1",
+	})
+}
+
+func TestBrowserEmptyProfileNameLeavesNoDanglingSeparator(t *testing.T) {
+	s := browserSection(t, model.Management{BrowserExtensions: []model.BrowserExtension{
+		{Browser: chromeID, ID: idClipper, Name: "Example Clipper", Source: "user", Enabled: true, AllSites: true},
+	}})
+	eq(t, "rows", cells(s), []string{"●|Extension|Example Clipper|all sites · user"})
+}
+
+func TestBrowserProfileErrorIsUnknownAndSuppressesNone(t *testing.T) {
+	s := browserSection(t, model.Management{BrowserProfileErrs: []model.BrowserProfileErr{
+		{Browser: chromeID, ProfileDir: "Profile 2", Err: "open Secure Preferences: permission denied"},
+		{Browser: "com.brave.Browser", Err: "bad Local State"},
+		{Err: "extension source not configured"},
+	}})
+	eq(t, "rows", cells(s), []string{
+		"?|Extensions|unknown|(Chrome Profile 2: open Secure Preferences: permission denied)",
+		"?|Extensions|unknown|(Brave: bad Local State)",
+		"?|Extensions|unknown|(extension source not configured)",
+	})
+}
+
+func TestBrowserProfileErrorNextToExtensions(t *testing.T) {
+	s := browserSection(t, model.Management{
+		BrowserExtensions: []model.BrowserExtension{
+			{Browser: chromeID, Profile: "Person 1", ID: idClipper, Name: "Example Clipper", Source: "user", Enabled: true, AllSites: true},
+		},
+		BrowserProfileErrs: []model.BrowserProfileErr{{Browser: chromeID, ProfileDir: "Profile 2", Err: "unreadable"}},
+	})
+	eq(t, "rows", cells(s), []string{
+		"●|Extension|Example Clipper|all sites · user · Person 1",
+		"?|Extensions|unknown|(Chrome Profile 2: unreadable)",
+	})
+}
+
+func TestBrowserPolicyErrorIsUnknown(t *testing.T) {
+	s := browserSection(t, model.Management{Browsers: []model.BrowserManagement{
+		{Browser: chromeID, Err: "plist: unreadable"},
+	}})
+	eq(t, "rows", cells(s), []string{"?|Browser policy|unknown|(Chrome: plist: unreadable)", "○|Extension|none"})
+}
+
+func TestBrowserSectionOrder(t *testing.T) {
+	s := browserSection(t, model.Management{
+		Browsers: []model.BrowserManagement{{Browser: chromeID, CloudManaged: true}, {Browser: "company.thebrowser.Browser", Err: "x"}},
+		BrowserExtensions: []model.BrowserExtension{
+			{Browser: chromeID, Profile: "Person 1", ID: idClipper, Name: "Example Clipper", Source: "user", Enabled: true, AllSites: true},
+		},
+		BrowserProfileErrs: []model.BrowserProfileErr{{Browser: chromeID, ProfileDir: "Default", Err: "y"}},
+	})
+	eq(t, "rows", cells(s), []string{
+		"●|Cloud managed|Chrome",
+		"●|Extension|Example Clipper|all sites · user · Person 1",
+		"?|Browser policy|unknown|(Arc: x)",
+		"?|Extensions|unknown|(Chrome Default: y)",
+	})
+}
+
+func TestBrowserNames(t *testing.T) {
+	for id, want := range map[string]string{
+		"com.google.Chrome": "Chrome", "com.microsoft.edgemac": "Edge", "com.brave.Browser": "Brave",
+		"company.thebrowser.Browser": "Arc", "org.chromium.Chromium": "Chromium", "com.example.Browser": "com.example.Browser",
+	} {
+		s := browserSection(t, model.Management{Browsers: []model.BrowserManagement{{Browser: id, CloudManaged: true}}})
+		if got := s.Rows[0].Cells[1]; got != want {
+			t.Errorf("%s shown as %q, want %q", id, got, want)
+		}
 	}
 }

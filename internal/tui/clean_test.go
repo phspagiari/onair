@@ -167,6 +167,10 @@ func TestManagementViewShowsForeignNamesSafely(t *testing.T) {
 	mg.ManagedDomains = append(mg.ManagedDomains, evil)
 	mg.Extensions[0].Name = evil
 	mg.ProfilesErr = evil
+	mg.BrowserExtensions[0].Name = evil
+	mg.BrowserExtensions[0].Profile = evil
+	mg.BrowserExtensions[0].ID = evil
+	mg.BrowserProfileErrs = []model.BrowserProfileErr{{Browser: "com.google.Chrome", ProfileDir: evil, Err: evil}}
 	n := testNetwork()
 	n.VPNs[0].Name = evil
 	n.CAs[0].Subject = evil

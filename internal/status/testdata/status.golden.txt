@@ -50,3 +50,7 @@ MANAGEMENT
   ● Security ext     com.example.edr.agent  endpoint_security  activated enabled
   ○ Security ext     com.example.edr.agent  endpoint_security  terminated waiting to uninstall on reboot
   ● Security ext     com.example.cam.ext    cmio  activated enabled
+  ● Cloud managed    Chrome
+  ● Extension        Example Clipper  all sites · user · Person 1
+  ● Extension        Example Agent    1 site · policy · Person 1
+  ? Extensions       unknown  (Chrome Profile 2: open Secure Preferences: permission denied)

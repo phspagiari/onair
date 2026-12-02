@@ -34,6 +34,7 @@ const (
 	TitleProfiles   = "PROFILES"
 	TitleDomains    = "MANAGED DOMAINS"
 	TitleExtensions = "SECURITY EXTENSIONS"
+	TitleBrowser    = "BROWSER"
 )
 
 // Row is one line of the Network or Management view.
@@ -61,6 +62,9 @@ const (
 	hintProfiles   = "System Settings → General → Device Management"
 	hintCA         = "Keychain Access → System → Certificates"
 	hintFirewall   = "System Settings → Network → Firewall"
+
+	hintBrowserManagement = "chrome://management (or the browser's equivalent) shows who manages the browser"
+	hintBrowserExt        = "chrome://extensions (or the browser's equivalent) → Remove; policy-installed extensions are removed by the administrator"
 )
 
 // Network builds the Network view. Times are shown in loc (nil means UTC).
@@ -84,6 +88,7 @@ func Management(m model.Management) []Section {
 		{TitleProfiles, profileRows(m)},
 		{TitleDomains, domainRows(m)},
 		{TitleExtensions, extensionRows(m)},
+		{TitleBrowser, browserRows(m)},
 	})
 }
 
@@ -480,4 +485,88 @@ func extensionRows(m model.Management) []Row {
 		})
 	}
 	return withStatus(rs, "Security ext", m.ExtensionsErr)
+}
+
+// browserNames maps the bundle id of a Chromium-family browser to the name people know it by.
+var browserNames = map[string]string{
+	"com.google.Chrome":          "Chrome",
+	"com.microsoft.edgemac":      "Edge",
+	"com.brave.Browser":          "Brave",
+	"company.thebrowser.Browser": "Arc",
+	"org.chromium.Chromium":      "Chromium",
+}
+
+// browserName is the display name of a browser, or the bundle id as read when it is not one we know.
+func browserName(bundleID string) string {
+	if n, ok := browserNames[bundleID]; ok {
+		return n
+	}
+	return bundleID
+}
+
+// browserExtShown is the extensions worth a row: enabled, not one the browser ships,
+// and able to read every site or put there (or listed) by policy. An extension limited
+// to a few sites that the user installed is in the JSON and not here.
+func browserExtShown(e model.BrowserExtension) bool {
+	return e.Enabled && e.Source != "component" && (e.AllSites || e.Source == "policy" || e.PolicyListed)
+}
+
+func browserRows(m model.Management) []Row {
+	var rs []Row
+	for _, b := range m.Browsers {
+		if b.CloudManaged {
+			rs = append(rs, Row{
+				Marker: MarkerOn,
+				Cells:  []string{"Cloud managed", browserName(b.Browser)},
+				Detail: detail(b.Browser, "enrollment token present; its value is not read"),
+				Hint:   hintBrowserManagement,
+			})
+		}
+	}
+
+	shown := 0
+	for _, e := range m.BrowserExtensions {
+		if !browserExtShown(e) {
+			continue
+		}
+		shown++
+		reach := "all sites"
+		if !e.AllSites {
+			reach = strconv.Itoa(len(e.Hosts)) + " sites"
+			if len(e.Hosts) == 1 {
+				reach = "1 site"
+			}
+		}
+		source := e.Source
+		if e.PolicyListed && e.Source != "policy" {
+			source += ", policy-listed"
+		}
+		rs = append(rs, Row{
+			Marker: MarkerOn,
+			Cells:  cellsOf("Extension", e.Name, joinNonEmpty(" · ", reach, source, e.Profile)),
+			Detail: detail(labelled("id", e.ID), labelled("browser", browserName(e.Browser)), labelled("version", e.Version)),
+			Hint:   hintBrowserExt,
+		})
+	}
+
+	for _, b := range m.Browsers {
+		if b.Err != "" {
+			rs = append(rs, errRow("Browser policy", browserName(b.Browser)+": "+b.Err))
+		}
+	}
+	for _, e := range m.BrowserProfileErrs {
+		var prefix string
+		if e.Browser != "" {
+			prefix = browserName(e.Browser) + " "
+			if e.ProfileDir != "" {
+				prefix += e.ProfileDir
+			}
+			prefix = strings.TrimSuffix(prefix, " ") + ": "
+		}
+		rs = append(rs, errRow("Extensions", prefix+e.Err))
+	}
+	if shown == 0 && len(m.BrowserProfileErrs) == 0 {
+		rs = append(rs, noneRow("Extension"))
+	}
+	return rs
 }

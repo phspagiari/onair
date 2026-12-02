@@ -148,3 +148,32 @@ func TestRowsDoNotMutateTheirInput(t *testing.T) {
 		t.Error("building rows changed the model it was given")
 	}
 }
+
+// An extension's name and its profile's name are chosen by whoever wrote the extension
+// and the person who named the profile; neither may reach a terminal as a control sequence.
+func TestBrowserExtensionNameAndProfileAreDisplaySafe(t *testing.T) {
+	const hostile = "\x1b]8;;http://x\x07Evil"
+	m := model.Management{BrowserExtensions: []model.BrowserExtension{{
+		Browser: "com.google.Chrome", Profile: hostile, ProfileDir: "Default", ID: "aaaabbbbccccddddeeeeffffgggghhhh",
+		Name: hostile, Version: "1.0", Source: "user", Enabled: true, AllSites: true,
+	}}}
+	want := m
+	want.BrowserExtensions = append([]model.BrowserExtension(nil), m.BrowserExtensions...)
+
+	var rs []Row
+	for _, s := range Management(m) {
+		if s.Title == TitleBrowser {
+			rs = s.Rows
+		}
+	}
+	if len(rs) != 1 || len(rs[0].Cells) != 3 {
+		t.Fatalf("rows = %+v", rs)
+	}
+	assertDisplaySafe(t, "Browser", rs)
+	if got := rs[0].Cells[1]; got != " ]8;;http://x Evil" {
+		t.Errorf("name shown as %q", got)
+	}
+	if !reflect.DeepEqual(m, want) || m.BrowserExtensions[0].Name != hostile {
+		t.Error("building rows changed the extension it was given")
+	}
+}

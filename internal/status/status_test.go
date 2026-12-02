@@ -110,6 +110,14 @@ func richManagement() model.Management {
 			ext("endpoint_security", "com.example.edr.agent", "4.21/118.20", "Example Shield", "terminated waiting to uninstall on reboot", false),
 			ext("cmio", "com.example.cam.ext", "1.0/1", "Example Camera Extension", "activated enabled", true),
 		},
+		Browsers: []model.BrowserManagement{{Browser: "com.google.Chrome", CloudManaged: true}},
+		BrowserExtensions: []model.BrowserExtension{
+			{Browser: "com.google.Chrome", Profile: "Person 1", ProfileDir: "Default", ID: "aaaabbbbccccddddeeeeffffgggghhhh", Name: "Example Clipper",
+				Version: "1.2.3", Source: "user", Enabled: true, AllSites: true},
+			{Browser: "com.google.Chrome", Profile: "Person 1", ProfileDir: "Default", ID: "iiiijjjjkkkkllllmmmmnnnnoooopppp", Name: "Example Agent",
+				Version: "7.0", Source: "policy", PolicyListed: true, Enabled: true, Hosts: []string{"https://notes.example.com/*"}},
+		},
+		BrowserProfileErrs: []model.BrowserProfileErr{{Browser: "com.google.Chrome", ProfileDir: "Profile 2", Err: "open Secure Preferences: permission denied"}},
 	}
 }
 
@@ -140,6 +148,11 @@ func calmSnapshot() model.Snapshot {
 		Profiles:       profiles,
 		ManagedDomains: domains,
 		Extensions:     []model.SystemExtension{ext("endpoint_security", "com.example.edr.agent", "4.22/120.55", "Example Shield", "activated enabled", true)},
+		Browsers:       []model.BrowserManagement{{Browser: "com.google.Chrome", CloudManaged: true}},
+		BrowserExtensions: []model.BrowserExtension{
+			{Browser: "com.google.Chrome", Profile: "Person 1", ProfileDir: "Default", ID: "aaaabbbbccccddddeeeeffffgggghhhh", Name: "Example Clipper",
+				Version: "1.2.3", Source: "user", Enabled: true, AllSites: true},
+		},
 	}
 	return s
 }
@@ -199,6 +212,8 @@ MANAGEMENT
     Profiles         12  (11 not removable)
     Managed domains  13
   ● Security ext     com.example.edr.agent  endpoint_security  activated enabled
+  ● Cloud managed    Chrome
+  ● Extension        Example Clipper  all sites · user · Person 1
 `
 
 func TestTextMatchesTheDocumentedExample(t *testing.T) {
@@ -423,7 +438,21 @@ func TestTextSections(t *testing.T) {
 				"○ VPN              none\n", "○ Network ext      none\n", "○ Managed payload  none\n", "○ Extra CA         none\n",
 				"○ DNS              none\n", "○ Default route    none\n", "○ Tunnels          none\n",
 				"○ Profiles         none\n", "○ Managed domains  none\n", "○ Security ext     none\n",
+				"○ Extension        none\n",
 			},
+		},
+		{
+			name: "browser rows: a profile error is not none, a policy error shows its browser",
+			mutate: func(s *model.Snapshot) {
+				s.Management.Browsers = []model.BrowserManagement{{Browser: "com.brave.Browser", Err: "plist: unreadable"}}
+				s.Management.BrowserExtensions = nil
+				s.Management.BrowserProfileErrs = []model.BrowserProfileErr{{Browser: "com.google.Chrome", ProfileDir: "Profile 2", Err: "unreadable"}}
+			},
+			want: []string{
+				"? Browser policy   unknown  (Brave: plist: unreadable)\n",
+				"? Extensions       unknown  (Chrome Profile 2: unreadable)\n",
+			},
+			absent: []string{"Extension        none"},
 		},
 		{
 			name: "management lists are counts, not rows",

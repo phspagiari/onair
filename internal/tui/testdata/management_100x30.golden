@@ -11,9 +11,9 @@
 │     com.example.agent                                                                            │
 │ SECURITY EXTENSIONS                                                                              │
 │   ● Security ext  com.example.edr.sysext  endpoint_security  activated enabled                   │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
+│ BROWSER                                                                                          │
+│   ● Cloud managed  Chrome                                                                        │
+│   ● Extension      Example Clipper  all sites · user · Person 1                                  │
 │                                                                                                  │
 │                                                                                                  │
 │                                                                                                  │
