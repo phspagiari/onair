@@ -1,4 +1,5 @@
-// Package rows turns the network and management parts of a snapshot into display rows.
+// Package rows turns the network and management parts of a snapshot into display rows:
+// the Network, Device and Browser views.
 // `onair status` prints them as text and the live view draws the same rows, so the
 // wording of every state lives here and nowhere else.
 //
@@ -33,6 +34,14 @@ const (
 	TitleEnrollment = "ENROLLMENT"
 	TitleProfiles   = "PROFILES"
 	TitleDomains    = "MANAGED DOMAINS"
+
+	TitleEndpointSecurity = "ENDPOINT SECURITY"
+	TitleOtherExtensions  = "OTHER EXTENSIONS"
+
+	TitleCloudManagement   = "CLOUD MANAGEMENT"
+	TitleBrowserExtensions = "EXTENSIONS"
+
+	// The sections of the deprecated Management builder.
 	TitleExtensions = "SECURITY EXTENSIONS"
 	TitleBrowser    = "BROWSER"
 )
@@ -48,7 +57,7 @@ const (
 // esPhrase is what an endpoint-security client can do, said once for every such extension.
 const esPhrase = "sees process launches and file events"
 
-// Row is one line of the Network or Management view.
+// Row is one line of the Network, Device or Browser view.
 type Row struct {
 	Marker string   // MarkerOn, MarkerOff, MarkerUnknown or ""
 	Cells  []string // 1 to 3 cells; the first is the label of what the row is
@@ -70,6 +79,7 @@ const (
 	hintVPN        = "System Settings → VPN"
 	hintNetworkExt = "System Settings → General → Login Items & Extensions → Network Extensions"
 	hintSecurity   = "System Settings → General → Login Items & Extensions → Endpoint Security Extensions"
+	hintExtensions = "System Settings → General → Login Items & Extensions"
 	hintProfiles   = "System Settings → General → Device Management"
 	hintCA         = "Keychain Access → System → Certificates"
 	hintFirewall   = "System Settings → Network → Firewall"
@@ -79,27 +89,24 @@ const (
 )
 
 // Network builds the Network view. Times are shown in loc (nil means UTC).
-func Network(n model.Network, loc *time.Location) []Section {
+//
+// m is the management part of the same snapshot. A system extension it lists that has a
+// role in the traffic path (see movedToNetwork) is shown here and not in the Device view.
+// Without m only the network part's own extensions are shown; the views always pass it.
+// Only the first m is read.
+func Network(n model.Network, loc *time.Location, m ...model.Management) []Section {
 	if loc == nil {
 		loc = time.UTC
 	}
+	var moved []model.SystemExtension
+	if len(m) > 0 {
+		moved, _ = splitExtensions(m[0], n)
+	}
 	return cleanSections([]Section{
-		{TitleInPath, inPathRows(n)},
+		{TitleInPath, inPathRows(n, moved)},
 		{TitleTrust, trustRows(n, loc)},
 		{TitleRoute, routeRows(n)},
 		{TitleTLS, tlsRows(n, loc)},
-	})
-}
-
-// Management builds the Management view. The status text prints ProfilesSummary and
-// DomainsSummary in place of the PROFILES and MANAGED DOMAINS sections.
-func Management(m model.Management) []Section {
-	return cleanSections([]Section{
-		{TitleEnrollment, []Row{enrollmentRow(m.Enrollment)}},
-		{TitleProfiles, profileRows(m)},
-		{TitleDomains, domainRows(m)},
-		{TitleExtensions, extensionRows(m)},
-		{TitleBrowser, browserRows(m)},
 	})
 }
 
@@ -259,7 +266,7 @@ func present(on bool) string {
 
 // ---- network
 
-func inPathRows(n model.Network) []Row {
+func inPathRows(n model.Network, moved []model.SystemExtension) []Row {
 	rs := []Row{proxyRow(n.Proxy)}
 
 	var vpns []Row
@@ -278,18 +285,28 @@ func inPathRows(n model.Network) []Row {
 	rs = append(rs, withStatus(vpns, "VPN", n.VPNsErr)...)
 
 	roles := extensionRoles(n.Configurations)
-	var exts []Row
-	for _, e := range n.Extensions {
-		state := e.State
-		if r := roles[e.BundleID]; r != "" {
-			state += " · " + r
-		}
-		exts = append(exts, Row{
+	also := movedCategories(moved)
+	row := func(e model.SystemExtension) Row {
+		return Row{
 			Marker: present(e.Active),
-			Cells:  []string{"Network ext", e.BundleID, state},
+			Cells:  []string{"Network ext", e.BundleID, joinNonEmpty(" · ", e.State, roles[e.BundleID], also[e.BundleID])},
 			Detail: detail(e.Name, labelled("team", e.TeamID), labelled("version", e.Version)),
 			Hint:   hintNetworkExt,
-		})
+		}
+	}
+	var exts []Row
+	listed := map[string]bool{}
+	for _, e := range n.Extensions {
+		listed[e.BundleID] = true
+		exts = append(exts, row(e))
+	}
+	// A moved extension the network part does not list (a provider of a configuration
+	// that macOS files under another category) gets a row of its own, once per bundle id.
+	for _, e := range moved {
+		if !listed[e.BundleID] {
+			listed[e.BundleID] = true
+			exts = append(exts, row(e))
+		}
 	}
 	rs = append(rs, withStatus(exts, "Network ext", n.ExtensionsErr)...)
 	rs = append(rs, configurationRows(n)...)
@@ -622,19 +639,6 @@ func domainRows(m model.Management) []Row {
 	return withStatus(rs, "Managed domains", m.ManagedDomainsErr)
 }
 
-func extensionRows(m model.Management) []Row {
-	var rs []Row
-	for _, e := range m.Extensions {
-		rs = append(rs, Row{
-			Marker: present(e.Active),
-			Cells:  []string{"Security ext", e.BundleID, joinNonEmpty("  ", e.Category, e.State)},
-			Detail: extensionDetail(e),
-			Hint:   hintSecurity,
-		})
-	}
-	return withStatus(rs, "Security ext", m.ExtensionsErr)
-}
-
 // browserNames maps the bundle id of a Chromium-family browser to the name people know it by.
 var browserNames = map[string]string{
 	"com.google.Chrome":          "Chrome",
@@ -657,78 +661,4 @@ func browserName(bundleID string) string {
 // to a few sites that the user installed is in the JSON and not here.
 func browserExtShown(e model.BrowserExtension) bool {
 	return e.Enabled && e.Source != "component" && (e.AllSites || e.Source == "policy" || e.PolicyListed)
-}
-
-func browserRows(m model.Management) []Row {
-	var rs []Row
-	for _, b := range m.Browsers {
-		if b.CloudManaged {
-			rs = append(rs, Row{
-				Marker: MarkerOn,
-				Cells:  []string{"Cloud managed", browserName(b.Browser)},
-				Detail: detail(b.Browser, "enrollment token present; its value is not read"),
-				Hint:   hintBrowserManagement,
-			})
-		}
-	}
-
-	shown := 0
-	for _, e := range m.BrowserExtensions {
-		if !browserExtShown(e) {
-			continue
-		}
-		shown++
-		reach := "all sites"
-		if !e.AllSites {
-			reach = strconv.Itoa(len(e.Hosts)) + " sites"
-			if len(e.Hosts) == 1 {
-				reach = "1 site"
-			}
-		}
-		source := e.Source
-		if e.PolicyListed && e.Source != "policy" {
-			source += ", policy-listed"
-		}
-		rs = append(rs, Row{
-			Marker: MarkerOn,
-			Cells:  cellsOf("Extension", e.Name, joinNonEmpty(" · ", reach, source, e.Profile)),
-			Detail: detail(labelled("id", e.ID), labelled("browser", browserName(e.Browser)), labelled("version", e.Version)),
-			Hint:   hintBrowserExt,
-		})
-	}
-
-	for _, b := range m.Browsers {
-		if b.Err != "" {
-			rs = append(rs, errRow("Browser policy", browserName(b.Browser)+": "+b.Err))
-		}
-	}
-	for _, e := range m.BrowserProfileErrs {
-		var prefix string
-		if e.Browser != "" {
-			prefix = browserName(e.Browser) + " "
-			if e.ProfileDir != "" {
-				prefix += e.ProfileDir
-			}
-			prefix = strings.TrimSuffix(prefix, " ") + ": "
-		}
-		rs = append(rs, errRow("Extensions", prefix+e.Err))
-	}
-	policyErr := false
-	for _, b := range m.Browsers {
-		policyErr = policyErr || b.Err != ""
-	}
-	// An unreadable policy leaves PolicyListed unknown, so "none" would be a guess.
-	if shown == 0 && len(m.BrowserProfileErrs) == 0 && !policyErr {
-		rs = append(rs, noneRow("Extension"))
-	}
-	return rs
-}
-
-// extensionDetail says what an endpoint-security extension can see; any other
-// category keeps the team, the version and the category.
-func extensionDetail(e model.SystemExtension) []string {
-	if e.Category == "endpoint_security" {
-		return detail(esPhrase, labelled("team", e.TeamID), labelled("version", e.Version))
-	}
-	return detail(labelled("team", e.TeamID), labelled("version", e.Version), e.Category)
 }

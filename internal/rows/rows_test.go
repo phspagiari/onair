@@ -3,6 +3,7 @@ package rows
 import (
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -341,7 +342,8 @@ func TestNoRowSaysIntercepted(t *testing.T) {
 	at := time.Now()
 	n.TLSCheckedAt = &at
 	all := Network(n, zzt)
-	all = append(all, Management(fullManagement())...)
+	all = append(all, Device(fullManagement(), n)...)
+	all = append(all, Browser(fullBrowser())...)
 	for _, s := range all {
 		for _, r := range s.Rows {
 			text := strings.ToLower(strings.Join(append(append(append([]string{}, r.Cells...), r.Detail...), r.Hint), " "))
@@ -370,30 +372,31 @@ func fullManagement() model.Management {
 	}
 }
 
-func TestManagementSectionTitles(t *testing.T) {
-	got := titles(Management(fullManagement()))
-	want := []string{"ENROLLMENT", "PROFILES", "MANAGED DOMAINS", "SECURITY EXTENSIONS", "BROWSER"}
+func TestDeviceSectionTitles(t *testing.T) {
+	got := titles(Device(fullManagement(), model.Network{}))
+	want := []string{"ENROLLMENT", "PROFILES", "MANAGED DOMAINS", "ENDPOINT SECURITY", "OTHER EXTENSIONS"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("titles = %v, want %v", got, want)
 	}
 }
 
-func TestManagementRows(t *testing.T) {
-	ss := Management(fullManagement())
+func TestDeviceRows(t *testing.T) {
+	ss := Device(fullManagement(), model.Network{})
 	eq(t, "ENROLLMENT", cells(section(t, ss, "ENROLLMENT")), []string{"●|MDM|enrolled, user approved, not DEP|mdm.example.com"})
 	eq(t, "PROFILES", cells(section(t, ss, "PROFILES")), []string{
 		"|Example Wi-Fi|Example Corp|2 payloads",
 		"|Single|—|1 payload", // no organisation: the count stays in the third column
 	})
 	eq(t, "MANAGED DOMAINS", cells(section(t, ss, "MANAGED DOMAINS")), []string{"|com.apple.dock", "|com.example.app"})
-	eq(t, "SECURITY EXTENSIONS", cells(section(t, ss, "SECURITY EXTENSIONS")), []string{
-		"●|Security ext|com.example.edr.agent|endpoint_security  activated enabled",
-		"○|Security ext|com.example.edr.agent|endpoint_security  terminated waiting to uninstall on reboot",
+	eq(t, "ENDPOINT SECURITY", cells(section(t, ss, "ENDPOINT SECURITY")), []string{
+		"●|Security ext|com.example.edr.agent|activated enabled",
+		"○|Security ext|com.example.edr.agent|terminated waiting to uninstall on reboot",
 	})
+	eq(t, "OTHER EXTENSIONS", cells(section(t, ss, "OTHER EXTENSIONS")), []string{"○|System ext|none"})
 }
 
-func TestManagementDetails(t *testing.T) {
-	ss := Management(fullManagement())
+func TestDeviceDetails(t *testing.T) {
+	ss := Device(fullManagement(), model.Network{})
 	p := section(t, ss, "PROFILES").Rows[0]
 	want := []string{"com.example.wifi", "installed 2026-02-03 04:05:06 +0000", "com.apple.wifi.managed, com.apple.security.root"}
 	if !reflect.DeepEqual(p.Detail, want) {
@@ -402,13 +405,13 @@ func TestManagementDetails(t *testing.T) {
 	if single := section(t, ss, "PROFILES").Rows[1].Detail; !reflect.DeepEqual(single, []string{"com.example.single", "com.apple.x"}) {
 		t.Errorf("profile without a date: %q", single)
 	}
-	x := section(t, ss, "SECURITY EXTENSIONS").Rows[0]
+	x := section(t, ss, "ENDPOINT SECURITY").Rows[0]
 	if want := []string{"sees process launches and file events", "team BBBBBBBBBB", "version 4.22/120.55"}; !reflect.DeepEqual(x.Detail, want) {
 		t.Errorf("extension detail = %q, want %q", x.Detail, want)
 	}
 }
 
-func TestManagementEnrollment(t *testing.T) {
+func TestDeviceEnrollment(t *testing.T) {
 	cases := []struct {
 		name string
 		e    model.Enrollment
@@ -424,31 +427,33 @@ func TestManagementEnrollment(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := cells(section(t, Management(model.Management{Enrollment: c.e}), "ENROLLMENT"))
+			got := cells(section(t, Device(model.Management{Enrollment: c.e}, model.Network{}), "ENROLLMENT"))
 			eq(t, "ENROLLMENT", got, []string{c.want})
 		})
 	}
 }
 
-func TestManagementEmptyAndErrors(t *testing.T) {
-	empty := Management(model.Management{Enrollment: model.Enrollment{Known: true}})
+func TestDeviceEmptyAndErrors(t *testing.T) {
+	empty := Device(model.Management{Enrollment: model.Enrollment{Known: true}}, model.Network{})
 	eq(t, "PROFILES", cells(section(t, empty, "PROFILES")), []string{"○|Profiles|none"})
 	eq(t, "MANAGED DOMAINS", cells(section(t, empty, "MANAGED DOMAINS")), []string{"○|Managed domains|none"})
-	eq(t, "SECURITY EXTENSIONS", cells(section(t, empty, "SECURITY EXTENSIONS")), []string{"○|Security ext|none"})
+	eq(t, "ENDPOINT SECURITY", cells(section(t, empty, "ENDPOINT SECURITY")), []string{"○|Security ext|none"})
+	eq(t, "OTHER EXTENSIONS", cells(section(t, empty, "OTHER EXTENSIONS")), []string{"○|System ext|none"})
 
-	failed := Management(model.Management{
+	failed := Device(model.Management{
 		ProfilesErr: "system_profiler exit 1", ManagedDomainsErr: "permission denied", ExtensionsErr: "unrecognised systemextensionsctl output",
-	})
+	}, model.Network{})
 	eq(t, "PROFILES", cells(section(t, failed, "PROFILES")), []string{"?|Profiles|unknown|(system_profiler exit 1)"})
 	eq(t, "MANAGED DOMAINS", cells(section(t, failed, "MANAGED DOMAINS")), []string{"?|Managed domains|unknown|(permission denied)"})
-	eq(t, "SECURITY EXTENSIONS", cells(section(t, failed, "SECURITY EXTENSIONS")), []string{"?|Security ext|unknown|(unrecognised systemextensionsctl output)"})
+	eq(t, "ENDPOINT SECURITY", cells(section(t, failed, "ENDPOINT SECURITY")), []string{"?|Security ext|unknown|(unrecognised systemextensionsctl output)"})
+	eq(t, "OTHER EXTENSIONS", cells(section(t, failed, "OTHER EXTENSIONS")), []string{"?|System ext|unknown|(unrecognised systemextensionsctl output)"})
 }
 
-func TestManagementErrorNextToData(t *testing.T) {
+func TestDeviceErrorNextToData(t *testing.T) {
 	m := fullManagement()
 	m.ProfilesErr, m.ManagedDomainsErr, m.ExtensionsErr = "late", "late", "late"
-	ss := Management(m)
-	for _, title := range []string{"PROFILES", "MANAGED DOMAINS", "SECURITY EXTENSIONS"} {
+	ss := Device(m, model.Network{})
+	for _, title := range []string{"PROFILES", "MANAGED DOMAINS", "ENDPOINT SECURITY"} {
 		rs := section(t, ss, title).Rows
 		last := rs[len(rs)-1]
 		if last.Marker != "?" || last.Cells[len(last.Cells)-1] != "(late)" {
@@ -483,7 +488,7 @@ func TestSummariesWithDataAndError(t *testing.T) {
 // A summary is built from the same wording as the section rows.
 func TestSummaryErrorRowMatchesSectionErrorRow(t *testing.T) {
 	m := model.Management{ProfilesErr: "x", ManagedDomainsErr: "y"}
-	ss := Management(m)
+	ss := Device(m, model.Network{})
 	if got, want := ProfilesSummary(m)[0], section(t, ss, "PROFILES").Rows[0]; !reflect.DeepEqual(got, want) {
 		t.Errorf("profiles: summary %+v, section %+v", got, want)
 	}
@@ -499,7 +504,8 @@ func TestMarkersAreFromTheFixedSet(t *testing.T) {
 	n.TLS = tlsResults()
 	at := time.Now()
 	n.TLSCheckedAt = &at
-	all := append(Network(n, zzt), Management(fullManagement())...)
+	all := append(Network(n, zzt, fullManagement()), Device(fullManagement(), n)...)
+	all = append(all, Browser(fullBrowser())...)
 	for _, s := range all {
 		for _, r := range s.Rows {
 			switch r.Marker {
@@ -569,34 +575,53 @@ const (
 	chromeID  = "com.google.Chrome"
 )
 
-func browserSection(t *testing.T, m model.Management) Section {
+func browserExts(t *testing.T, m model.Management) Section {
 	t.Helper()
-	return section(t, Management(m), TitleBrowser)
+	return section(t, Browser(m), TitleBrowserExtensions)
 }
 
-func TestBrowserIsTheLastManagementSection(t *testing.T) {
-	ss := Management(model.Management{})
-	if got := ss[len(ss)-1].Title; got != TitleBrowser || TitleBrowser != "BROWSER" {
-		t.Errorf("last section = %q, want BROWSER", got)
+func cloud(t *testing.T, m model.Management) Section {
+	t.Helper()
+	return section(t, Browser(m), TitleCloudManagement)
+}
+
+// fullBrowser has one of each browser row. The data is invented.
+func fullBrowser() model.Management {
+	return model.Management{
+		Browsers: []model.BrowserManagement{{Browser: chromeID, CloudManaged: true}, {Browser: "com.brave.Browser", Err: "plist: unreadable"}},
+		BrowserExtensions: []model.BrowserExtension{
+			{Browser: chromeID, Profile: "Person 1", ProfileDir: "Default", ID: idClipper, Name: "Example Clipper", Version: "1.2.3", Source: "user", Enabled: true, AllSites: true},
+			{Browser: chromeID, Profile: "Work", ProfileDir: "Profile 1", ID: idClipper, Name: "Example Clipper", Version: "1.2.4", Source: "policy", Enabled: true, AllSites: true},
+		},
+		BrowserProfileErrs: []model.BrowserProfileErr{{Browser: chromeID, ProfileDir: "Profile 2", Err: "unreadable"}},
 	}
 }
 
-func TestBrowserEmptyIsOneNoneRow(t *testing.T) {
-	s := browserSection(t, model.Management{})
-	eq(t, "rows", cells(s), []string{"○|Extension|none"})
+func TestBrowserSectionTitles(t *testing.T) {
+	got := titles(Browser(model.Management{}))
+	if want := []string{"CLOUD MANAGEMENT", "EXTENSIONS"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("titles = %v, want %v", got, want)
+	}
+}
+
+func TestBrowserEmptyIsOneNoneRowEach(t *testing.T) {
+	eq(t, "cloud", cells(cloud(t, model.Management{})), []string{"○|Cloud managed|none"})
+	eq(t, "extensions", cells(browserExts(t, model.Management{})), []string{"○|Extension|none"})
 }
 
 func TestBrowserCloudManagedRow(t *testing.T) {
-	s := browserSection(t, model.Management{Browsers: []model.BrowserManagement{
+	m := model.Management{Browsers: []model.BrowserManagement{
 		{Browser: chromeID, CloudManaged: true},
 		{Browser: "com.microsoft.edgemac"}, // not managed: no row
-	}})
-	eq(t, "rows", cells(s), []string{"●|Cloud managed|Chrome", "○|Extension|none"})
+	}}
+	s := cloud(t, m)
+	eq(t, "rows", cells(s), []string{"●|Cloud managed|Chrome"})
 	r := s.Rows[0]
 	eq(t, "detail", r.Detail, []string{chromeID, "enrollment token present; its value is not read"})
 	if r.Hint != "chrome://management (or the browser's equivalent) shows who manages the browser" {
 		t.Errorf("hint = %q", r.Hint)
 	}
+	eq(t, "extensions", cells(browserExts(t, m)), []string{"○|Extension|none"})
 }
 
 func TestBrowserExtensionRows(t *testing.T) {
@@ -611,19 +636,19 @@ func TestBrowserExtensionRows(t *testing.T) {
 		e    model.BrowserExtension
 		want string // the third cell, or "" for no row
 	}{
-		{"all sites, user", ext(func(e *model.BrowserExtension) { e.AllSites = true }), "all sites · user · Person 1"},
+		{"all sites, user", ext(func(e *model.BrowserExtension) { e.AllSites = true }), "all sites · user · 1 profile"},
 		{"policy with one host", ext(func(e *model.BrowserExtension) {
 			e.Source, e.Hosts = "policy", []string{"https://notes.example.com/*"}
-		}), "1 site · policy · Person 1"},
+		}), "1 site · policy · 1 profile"},
 		{"policy with two hosts", ext(func(e *model.BrowserExtension) {
 			e.Source, e.Hosts = "policy", []string{"https://a.example.com/*", "https://b.example.com/*"}
-		}), "2 sites · policy · Person 1"},
+		}), "2 sites · policy · 1 profile"},
 		{"policy-listed user extension", ext(func(e *model.BrowserExtension) {
 			e.PolicyListed, e.Hosts = true, []string{"https://notes.example.com/*"}
-		}), "1 site · user, policy-listed · Person 1"},
+		}), "1 site · user, policy-listed · 1 profile"},
 		{"policy-listed policy extension says policy once", ext(func(e *model.BrowserExtension) {
 			e.PolicyListed, e.Source, e.AllSites = true, "policy", true
-		}), "all sites · policy · Person 1"},
+		}), "all sites · policy · 1 profile"},
 		{"one host, user, not policy", ext(func(e *model.BrowserExtension) { e.Hosts = []string{"https://notes.example.com/*"} }), ""},
 		{"component all sites", ext(func(e *model.BrowserExtension) { e.Source, e.AllSites = "component", true }), ""},
 		{"component by policy", ext(func(e *model.BrowserExtension) { e.Source, e.PolicyListed = "component", true }), ""},
@@ -632,7 +657,7 @@ func TestBrowserExtensionRows(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			s := browserSection(t, model.Management{BrowserExtensions: []model.BrowserExtension{c.e}})
+			s := browserExts(t, model.Management{BrowserExtensions: []model.BrowserExtension{c.e}})
 			if c.want == "" {
 				eq(t, "rows", cells(s), []string{"○|Extension|none"})
 				return
@@ -643,12 +668,12 @@ func TestBrowserExtensionRows(t *testing.T) {
 }
 
 func TestBrowserExtensionDetailAndHint(t *testing.T) {
-	s := browserSection(t, model.Management{BrowserExtensions: []model.BrowserExtension{
+	s := browserExts(t, model.Management{BrowserExtensions: []model.BrowserExtension{
 		{Browser: "com.microsoft.edgemac", Profile: "Person 1", ID: idAgent, Name: "Example Agent", Version: "7.0", Source: "policy", Enabled: true,
 			Hosts: []string{"https://notes.example.com/*"}},
 	}})
 	r := s.Rows[0]
-	eq(t, "detail", r.Detail, []string{"id " + idAgent, "browser Edge", "version 7.0"})
+	eq(t, "detail", r.Detail, []string{"id " + idAgent, "Edge: Person 1", "version 7.0"})
 	want := "chrome://extensions (or the browser's equivalent) → Remove; policy-installed extensions are removed by the administrator"
 	if r.Hint != want {
 		t.Errorf("hint = %q", r.Hint)
@@ -659,68 +684,166 @@ func TestBrowserExtensionOrderIsKept(t *testing.T) {
 	mk := func(name, id string) model.BrowserExtension {
 		return model.BrowserExtension{Browser: chromeID, Profile: "Person 1", ID: id, Name: name, Source: "user", Enabled: true, AllSites: true}
 	}
-	s := browserSection(t, model.Management{BrowserExtensions: []model.BrowserExtension{
+	s := browserExts(t, model.Management{BrowserExtensions: []model.BrowserExtension{
 		mk("Example Notes", idNotes), mk("Example Clipper", idClipper), mk("Example Agent", idAgent),
 	}})
 	eq(t, "rows", cells(s), []string{
-		"●|Extension|Example Notes|all sites · user · Person 1",
-		"●|Extension|Example Clipper|all sites · user · Person 1",
-		"●|Extension|Example Agent|all sites · user · Person 1",
+		"●|Extension|Example Notes|all sites · user · 1 profile",
+		"●|Extension|Example Clipper|all sites · user · 1 profile",
+		"●|Extension|Example Agent|all sites · user · 1 profile",
 	})
 }
 
-func TestBrowserEmptyProfileNameLeavesNoDanglingSeparator(t *testing.T) {
-	s := browserSection(t, model.Management{BrowserExtensions: []model.BrowserExtension{
-		{Browser: chromeID, ID: idClipper, Name: "Example Clipper", Source: "user", Enabled: true, AllSites: true},
+// One extension in three profiles is one row that counts them (AC3).
+func TestBrowserOneRowPerExtensionAcrossProfiles(t *testing.T) {
+	var exts []model.BrowserExtension
+	for i, p := range []string{"Person 1", "Person 2", "Work"} {
+		exts = append(exts, model.BrowserExtension{Browser: chromeID, Profile: p, ProfileDir: "Profile " + strconv.Itoa(i), ID: idClipper,
+			Name: "Example Clipper", Version: "1.2.3", Source: "user", Enabled: true, AllSites: true})
+	}
+	s := browserExts(t, model.Management{BrowserExtensions: exts})
+	eq(t, "rows", cells(s), []string{"●|Extension|Example Clipper|all sites · user · 3 profiles"})
+	eq(t, "detail", s.Rows[0].Detail, []string{"id " + idClipper, "Chrome: Person 1, Person 2, Work", "version 1.2.3"})
+}
+
+// Mixed sources across profiles show the most privileged and list the rest (AC3).
+func TestBrowserMixedSourcesPickPolicy(t *testing.T) {
+	mk := func(profile, source, version string) model.BrowserExtension {
+		return model.BrowserExtension{Browser: chromeID, Profile: profile, ID: idClipper, Name: "Example Clipper",
+			Version: version, Source: source, Enabled: true, AllSites: true}
+	}
+	s := browserExts(t, model.Management{BrowserExtensions: []model.BrowserExtension{
+		mk("Person 1", "user", "1.0"), mk("Person 2", "developer", "1.1"), mk("Work", "policy", "1.0"), mk("Lab", "external", "1.0"),
 	}})
-	eq(t, "rows", cells(s), []string{"●|Extension|Example Clipper|all sites · user"})
+	eq(t, "rows", cells(s), []string{"●|Extension|Example Clipper|all sites · policy · 4 profiles"})
+	eq(t, "detail", s.Rows[0].Detail, []string{"id " + idClipper, "Chrome: Person 1, Person 2, Work, Lab", "versions 1.0, 1.1 · also user, developer, external"})
+}
+
+func TestBrowserSourceRank(t *testing.T) {
+	for _, c := range []struct {
+		sources []string
+		want    string
+	}{
+		{[]string{"user", "external"}, "external"},
+		{[]string{"developer", "user"}, "developer"},
+		{[]string{"location 9", "user"}, "user"},
+		{[]string{"location 9", "location 8"}, "location 9"},
+	} {
+		var exts []model.BrowserExtension
+		for i, src := range c.sources {
+			exts = append(exts, model.BrowserExtension{Browser: chromeID, Profile: "P" + strconv.Itoa(i), ID: idClipper, Name: "X",
+				Source: src, Enabled: true, AllSites: true})
+		}
+		got := browserExts(t, model.Management{BrowserExtensions: exts}).Rows[0].Cells[2]
+		if want := "all sites · " + c.want + " · 2 profiles"; got != want {
+			t.Errorf("%v: %q, want %q", c.sources, got, want)
+		}
+	}
+}
+
+// Only the profiles where the extension is worth a row are counted; reach is the union.
+func TestBrowserGroupCountsOnlyShownProfiles(t *testing.T) {
+	s := browserExts(t, model.Management{BrowserExtensions: []model.BrowserExtension{
+		{Browser: chromeID, Profile: "A", ID: idClipper, Name: "X", Source: "policy", Enabled: true, Hosts: []string{"https://a.example.com/*"}},
+		{Browser: chromeID, Profile: "B", ID: idClipper, Name: "X", Source: "policy", Enabled: true, Hosts: []string{"https://a.example.com/*", "https://b.example.com/*"}},
+		{Browser: chromeID, Profile: "C", ID: idClipper, Name: "X", Source: "user", Enabled: true, Hosts: []string{"https://c.example.com/*"}}, // not shown
+		{Browser: chromeID, Profile: "D", ID: idClipper, Name: "X", Source: "policy", Enabled: false},                                          // disabled
+	}})
+	eq(t, "rows", cells(s), []string{"●|Extension|X|2 sites · policy · 2 profiles"})
+}
+
+func TestBrowserSameIDInTwoBrowsersIsTwoRows(t *testing.T) {
+	s := browserExts(t, model.Management{BrowserExtensions: []model.BrowserExtension{
+		{Browser: chromeID, Profile: "A", ID: idClipper, Name: "X", Source: "user", Enabled: true, AllSites: true},
+		{Browser: "com.brave.Browser", Profile: "A", ID: idClipper, Name: "X", Source: "user", Enabled: true, AllSites: true},
+		{Browser: chromeID, Profile: "B", ID: idClipper, Name: "X", Source: "user", Enabled: true, AllSites: true},
+	}})
+	eq(t, "rows", cells(s), []string{"●|Extension|X|all sites · user · 2 profiles", "●|Extension|X|all sites · user · 1 profile"})
+	if got := s.Rows[1].Detail[1]; got != "Brave: A" {
+		t.Errorf("second row's profiles = %q", got)
+	}
+}
+
+func TestBrowserProfileNamesAreCapped(t *testing.T) {
+	var exts []model.BrowserExtension
+	for _, p := range []string{"A", "B", "C", "D", "E", "F"} {
+		exts = append(exts, model.BrowserExtension{Browser: chromeID, Profile: p, ID: idClipper, Name: "X", Source: "user", Enabled: true, AllSites: true})
+	}
+	r := browserExts(t, model.Management{BrowserExtensions: exts}).Rows[0]
+	if got := r.Detail[1]; got != "Chrome: A, B, C, D (+2 more)" {
+		t.Errorf("profiles = %q", got)
+	}
+	if got := r.Cells[2]; got != "all sites · user · 6 profiles" {
+		t.Errorf("cell = %q", got)
+	}
+}
+
+// A profile without a display name is named by its directory; with neither, the
+// browser stands alone and nothing dangles.
+func TestBrowserProfileWithoutName(t *testing.T) {
+	s := browserExts(t, model.Management{BrowserExtensions: []model.BrowserExtension{
+		{Browser: chromeID, ProfileDir: "Default", ID: idClipper, Name: "Example Clipper", Source: "user", Enabled: true, AllSites: true},
+		{Browser: chromeID, ID: idNotes, Name: "Example Notes", Source: "user", Enabled: true, AllSites: true},
+	}})
+	eq(t, "rows", cells(s), []string{
+		"●|Extension|Example Clipper|all sites · user · 1 profile",
+		"●|Extension|Example Notes|all sites · user · 1 profile",
+	})
+	eq(t, "detail 0", s.Rows[0].Detail, []string{"id " + idClipper, "Chrome: Default"})
+	eq(t, "detail 1", s.Rows[1].Detail, []string{"id " + idNotes, "Chrome"})
 }
 
 func TestBrowserProfileErrorIsUnknownAndSuppressesNone(t *testing.T) {
-	s := browserSection(t, model.Management{BrowserProfileErrs: []model.BrowserProfileErr{
+	m := model.Management{BrowserProfileErrs: []model.BrowserProfileErr{
 		{Browser: chromeID, ProfileDir: "Profile 2", Err: "open Secure Preferences: permission denied"},
 		{Browser: "com.brave.Browser", Err: "bad Local State"},
 		{Err: "extension source not configured"},
-	}})
-	eq(t, "rows", cells(s), []string{
+	}}
+	eq(t, "rows", cells(browserExts(t, m)), []string{
 		"?|Extensions|unknown|(Chrome Profile 2: open Secure Preferences: permission denied)",
 		"?|Extensions|unknown|(Brave: bad Local State)",
 		"?|Extensions|unknown|(extension source not configured)",
 	})
+	// Without the source nothing was looked at: cloud management is not "none" either.
+	eq(t, "cloud", cells(cloud(t, m)), []string{"?|Cloud managed|unknown|(extension source not configured)"})
 }
 
 func TestBrowserProfileErrorNextToExtensions(t *testing.T) {
-	s := browserSection(t, model.Management{
+	s := browserExts(t, model.Management{
 		BrowserExtensions: []model.BrowserExtension{
 			{Browser: chromeID, Profile: "Person 1", ID: idClipper, Name: "Example Clipper", Source: "user", Enabled: true, AllSites: true},
 		},
 		BrowserProfileErrs: []model.BrowserProfileErr{{Browser: chromeID, ProfileDir: "Profile 2", Err: "unreadable"}},
 	})
 	eq(t, "rows", cells(s), []string{
-		"●|Extension|Example Clipper|all sites · user · Person 1",
+		"●|Extension|Example Clipper|all sites · user · 1 profile",
 		"?|Extensions|unknown|(Chrome Profile 2: unreadable)",
 	})
 }
 
 func TestBrowserPolicyErrorIsUnknown(t *testing.T) {
-	s := browserSection(t, model.Management{Browsers: []model.BrowserManagement{
-		{Browser: chromeID, Err: "plist: unreadable"},
-	}})
-	eq(t, "rows", cells(s), []string{"?|Browser policy|unknown|(Chrome: plist: unreadable)"})
+	m := model.Management{Browsers: []model.BrowserManagement{{Browser: chromeID, Err: "plist: unreadable"}}}
+	eq(t, "cloud", cells(cloud(t, m)), []string{"?|Browser policy|unknown|(Chrome: plist: unreadable)"})
+	// An unreadable policy leaves policy-listed unknown: never "none".
+	eq(t, "extensions", cells(browserExts(t, m)), []string{"?|Extension|unknown|(browser policy unreadable)"})
+}
+
+func TestBrowserCloudManagedWithAPolicyErrorShowsBoth(t *testing.T) {
+	m := model.Management{Browsers: []model.BrowserManagement{{Browser: chromeID, CloudManaged: true, Err: "second plist unreadable"}}}
+	eq(t, "cloud", cells(cloud(t, m)), []string{"●|Cloud managed|Chrome", "?|Browser policy|unknown|(Chrome: second plist unreadable)"})
 }
 
 func TestBrowserSectionOrder(t *testing.T) {
-	s := browserSection(t, model.Management{
+	m := model.Management{
 		Browsers: []model.BrowserManagement{{Browser: chromeID, CloudManaged: true}, {Browser: "company.thebrowser.Browser", Err: "x"}},
 		BrowserExtensions: []model.BrowserExtension{
 			{Browser: chromeID, Profile: "Person 1", ID: idClipper, Name: "Example Clipper", Source: "user", Enabled: true, AllSites: true},
 		},
 		BrowserProfileErrs: []model.BrowserProfileErr{{Browser: chromeID, ProfileDir: "Default", Err: "y"}},
-	})
-	eq(t, "rows", cells(s), []string{
-		"●|Cloud managed|Chrome",
-		"●|Extension|Example Clipper|all sites · user · Person 1",
-		"?|Browser policy|unknown|(Arc: x)",
+	}
+	eq(t, "cloud", cells(cloud(t, m)), []string{"●|Cloud managed|Chrome", "?|Browser policy|unknown|(Arc: x)"})
+	eq(t, "extensions", cells(browserExts(t, m)), []string{
+		"●|Extension|Example Clipper|all sites · user · 1 profile",
 		"?|Extensions|unknown|(Chrome Default: y)",
 	})
 }
@@ -730,9 +853,19 @@ func TestBrowserNames(t *testing.T) {
 		"com.google.Chrome": "Chrome", "com.microsoft.edgemac": "Edge", "com.brave.Browser": "Brave",
 		"company.thebrowser.Browser": "Arc", "org.chromium.Chromium": "Chromium", "com.example.Browser": "com.example.Browser",
 	} {
-		s := browserSection(t, model.Management{Browsers: []model.BrowserManagement{{Browser: id, CloudManaged: true}}})
+		s := cloud(t, model.Management{Browsers: []model.BrowserManagement{{Browser: id, CloudManaged: true}}})
 		if got := s.Rows[0].Cells[1]; got != want {
 			t.Errorf("%s shown as %q, want %q", id, got, want)
 		}
+	}
+}
+
+// The deprecated Management builder keeps its old sections for the callers outside
+// this package that still use it.
+func TestManagementShimKeepsItsSections(t *testing.T) {
+	got := titles(Management(fullManagement()))
+	want := []string{"ENROLLMENT", "PROFILES", "MANAGED DOMAINS", "SECURITY EXTENSIONS", "BROWSER"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("titles = %v, want %v", got, want)
 	}
 }
