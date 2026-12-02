@@ -396,7 +396,10 @@ func RemotePort(remote string) (int, bool) {
 		}
 		n = n*10 + int(c-'0')
 	}
-	return n, n > 0 && n <= 65535
+	if n <= 0 || n > 65535 {
+		return 0, false
+	}
+	return n, true
 }
 
 func joinErrs(errs ...string) string {

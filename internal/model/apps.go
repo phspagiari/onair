@@ -78,17 +78,20 @@ type AgentFlow struct {
 // AppExposure is what can see one running application's traffic: its own sockets,
 // the Network Extension configurations that name it, and each traffic agent's verdict.
 type AppExposure struct {
-	Query          string            `json:"query"`
-	BundleID       string            `json:"bundle_id,omitempty"`
-	Name           string            `json:"name"`
-	PIDs           []int             `json:"pids"`
-	Sockets        []AppSocket       `json:"sockets"`
-	SocketsErr     string            `json:"sockets_error,omitempty"`
-	Configurations []AppCoverage     `json:"configurations"`
-	Agents         []AppAgentVerdict `json:"agents"`
-	Hosts          []string          `json:"hosts"` // hosts the agents logged for this app, most flows first
-	TLS            []TLSResult       `json:"tls"`
-	TLSCheckedAt   *time.Time        `json:"tls_checked_at,omitempty"`
+	Query          string        `json:"query"`
+	BundleID       string        `json:"bundle_id,omitempty"`
+	Name           string        `json:"name"`
+	PIDs           []int         `json:"pids"`
+	Sockets        []AppSocket   `json:"sockets"`
+	SocketsErr     string        `json:"sockets_error,omitempty"`
+	Configurations []AppCoverage `json:"configurations"`
+	// ConfigurationsErr is set when the configuration store could not be read: the list
+	// is then incomplete, not proof that nothing names the application.
+	ConfigurationsErr string            `json:"configurations_error,omitempty"`
+	Agents            []AppAgentVerdict `json:"agents"`
+	Hosts             []string          `json:"hosts"` // hosts the agents logged for this app, most flows first
+	TLS               []TLSResult       `json:"tls"`
+	TLSCheckedAt      *time.Time        `json:"tls_checked_at,omitempty"`
 }
 
 // AppSocket is one of the application's open internet sockets, as lsof shows it.
