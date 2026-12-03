@@ -112,6 +112,46 @@ func service(t *testing.T, s model.Snapshot, id string) model.Service {
 	return model.Service{}
 }
 
+// Pin the budgets independently of the collector constants so removing or lengthening
+// a deadline is observable without executing a command or waiting for it to expire.
+func TestSnapshotCollectorDeadlines(t *testing.T) {
+	o := opts()
+	o.ReadDir = readDirFrom(managedPrefs)
+	_, f := snapshot(t, withPosture(happyResponses(t), nil), o)
+	want := map[string]time.Duration{
+		logKey: 60 * time.Second, lsofKey: 5 * time.Second, psKey: 5 * time.Second,
+		btKey: 15 * time.Second, profilesKey: 20 * time.Second, keychainKey: 10 * time.Second,
+	}
+	for _, key := range postureKeys {
+		if _, exists := want[key]; !exists {
+			want[key] = 5 * time.Second
+		}
+	}
+	for _, target := range launchctlTargets {
+		want[runner.Key(services.LaunchctlPath, "print", target)] = 5 * time.Second
+	}
+	assertCommandDeadlines(t, f.CommandCalls(), want)
+}
+
+func assertCommandDeadlines(t *testing.T, calls []runner.FakeCall, want map[string]time.Duration) {
+	t.Helper()
+	for _, call := range calls {
+		budget, ok := want[call.Key]
+		if !ok {
+			t.Errorf("unexpected call: %s", call.Key)
+			continue
+		}
+		delete(want, call.Key)
+		if remaining := call.Deadline.Sub(call.Started); call.Deadline.IsZero() ||
+			remaining > budget || remaining <= budget-time.Second {
+			t.Errorf("%s: remaining deadline = %v, want approximately %v", call.Key, remaining, budget)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("missing calls: %v", want)
+	}
+}
+
 func TestSnapshotHappyPath(t *testing.T) {
 	o := opts()
 	o.Root = true

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"sync"
+	"time"
 )
 
 type FakeResponse struct {
@@ -20,6 +21,12 @@ type FakeResponse struct {
 	Block     bool
 }
 
+// FakeCall records a fake command's start time and its optional context deadline.
+type FakeCall struct {
+	Key               string
+	Started, Deadline time.Time
+}
+
 // Fake is a Runner for tests. A command with no entry in Responses fails with
 // "unexpected command: <key>".
 type Fake struct {
@@ -27,8 +34,9 @@ type Fake struct {
 	Calls     []string                // every Key seen, in order; guarded by mu
 	Stdin     map[string][]byte       // stdin captured by RunStdin, by Key
 
-	mu   sync.Mutex
-	open int // streams started and not yet closed
+	mu       sync.Mutex
+	open     int // streams started and not yet closed
+	commands []FakeCall
 }
 
 // OpenStreams is the number of streams that were started and not yet closed.
@@ -38,10 +46,19 @@ func (f *Fake) OpenStreams() int {
 	return f.open
 }
 
-func (f *Fake) lookup(key string, stdin []byte, captureStdin bool) (FakeResponse, error) {
+// CommandCalls returns a copy of the recorded commands in arrival order.
+func (f *Fake) CommandCalls() []FakeCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]FakeCall(nil), f.commands...)
+}
+
+func (f *Fake) lookup(ctx context.Context, key string, stdin []byte, captureStdin bool) (FakeResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.Calls = append(f.Calls, key)
+	deadline, _ := ctx.Deadline()
+	f.commands = append(f.commands, FakeCall{Key: key, Started: time.Now(), Deadline: deadline})
 	if captureStdin {
 		if f.Stdin == nil {
 			f.Stdin = map[string][]byte{}
@@ -55,16 +72,16 @@ func (f *Fake) lookup(key string, stdin []byte, captureStdin bool) (FakeResponse
 	return resp, resp.Err
 }
 
-func (f *Fake) Run(_ context.Context, name string, args ...string) (Result, error) {
-	resp, err := f.lookup(Key(name, args...), nil, false)
+func (f *Fake) Run(ctx context.Context, name string, args ...string) (Result, error) {
+	resp, err := f.lookup(ctx, Key(name, args...), nil, false)
 	if err != nil {
 		return Result{}, err
 	}
 	return Result{Stdout: resp.Stdout, ExitCode: resp.ExitCode}, nil
 }
 
-func (f *Fake) RunStdin(_ context.Context, stdin []byte, name string, args ...string) (Result, error) {
-	resp, err := f.lookup(Key(name, args...), stdin, true)
+func (f *Fake) RunStdin(ctx context.Context, stdin []byte, name string, args ...string) (Result, error) {
+	resp, err := f.lookup(ctx, Key(name, args...), stdin, true)
 	if err != nil {
 		return Result{}, err
 	}
@@ -72,7 +89,7 @@ func (f *Fake) RunStdin(_ context.Context, stdin []byte, name string, args ...st
 }
 
 func (f *Fake) Stream(ctx context.Context, name string, args ...string) (io.ReadCloser, error) {
-	resp, err := f.lookup(Key(name, args...), nil, false)
+	resp, err := f.lookup(ctx, Key(name, args...), nil, false)
 	if err != nil {
 		return nil, err
 	}

@@ -358,6 +358,9 @@ func TestAttachViaPassesExactlyTheHoldsPIDs(t *testing.T) {
 	if !slices.Equal(f.Calls, []string{psCaptureKey, psKeyFor("105,106")}) {
 		t.Errorf("calls = %v", f.Calls)
 	}
+	assertCommandDeadlines(t, f.CommandCalls(), map[string]time.Duration{
+		psCaptureKey: 5 * time.Second, psKeyFor("105,106"): 5 * time.Second,
+	})
 	if st.Active[0].Via == nil {
 		t.Error("Via is nil")
 	}
