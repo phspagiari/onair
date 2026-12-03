@@ -3,12 +3,15 @@ package sensors
 import (
 	"cmp"
 	"slices"
+	"time"
 
 	"github.com/phspagiari/onair/internal/model"
 )
 
 // MaxHistory bounds the closed intervals Reduce returns.
 const MaxHistory = 200
+
+const holdReacquireGap = 3 * time.Second
 
 type holdKey struct {
 	kind model.Kind
@@ -22,6 +25,7 @@ func Reduce(events []Event) model.SensorState {
 		return model.SensorState{}
 	}
 	open := map[holdKey]model.Hold{}
+	closed := map[holdKey]model.Interval{}
 	var history []model.Interval
 	for i, e := range events {
 		present := make(map[holdKey]Entry, len(e.Entries))
@@ -35,21 +39,33 @@ func Reduce(events []Event) model.SensorState {
 			if _, still := present[k]; still {
 				continue
 			}
-			history = append(history, model.Interval{
+			closed[k] = model.Interval{
 				Kind: h.Kind, BundleID: h.BundleID, Name: h.Name,
 				Start: h.Since, StartKnown: h.SinceKnown, End: e.At,
-			})
+			}
 			delete(open, k)
 		}
 		for k, en := range present {
 			if _, held := open[k]; held {
 				continue
 			}
-			open[k] = model.Hold{
+			h := model.Hold{
 				Kind: en.Kind, BundleID: en.BundleID, Name: en.Name,
 				Since: e.At, SinceKnown: i > 0,
 			}
+			if interval, ok := closed[k]; ok {
+				if e.At.Sub(interval.End) <= holdReacquireGap {
+					h.Since, h.SinceKnown = interval.Start, interval.StartKnown
+				} else {
+					history = append(history, interval)
+				}
+				delete(closed, k)
+			}
+			open[k] = h
 		}
+	}
+	for _, interval := range closed {
+		history = append(history, interval)
 	}
 
 	var active []model.Hold

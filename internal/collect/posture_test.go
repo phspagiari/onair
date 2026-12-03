@@ -28,6 +28,7 @@ import (
 	"github.com/phspagiari/onair/internal/neconfig/archivetest"
 	"github.com/phspagiari/onair/internal/network"
 	"github.com/phspagiari/onair/internal/runner"
+	"github.com/phspagiari/onair/internal/sensors"
 	"github.com/phspagiari/onair/internal/sysext"
 )
 
@@ -559,6 +560,29 @@ func TestAttachViaUsesEachHoldsOwnSince(t *testing.T) {
 	}
 	if v := st.Active[1].Via; v == nil || v.Confidence != model.ConfLastUsed {
 		t.Errorf("mic Via = %+v, want last_used", v)
+	}
+}
+
+func TestAttachViaUsesOriginalStartAfterShortGap(t *testing.T) {
+	f := &runner.Fake{Responses: map[string]runner.FakeResponse{psKeyFor("105"): psChrome(105)}}
+	h := chromeHold(model.KindCamera, 105)
+	entry := sensors.Entry{Kind: h.Kind, BundleID: h.BundleID, Name: h.Name}
+	st := sensors.Reduce([]sensors.Event{
+		{At: holdStart.Add(-time.Second)},
+		{At: holdStart, Entries: []sensors.Entry{entry}},
+		{At: holdStart.Add(time.Second)},
+		{At: holdStart.Add(2 * time.Second), Entries: []sensors.Entry{entry}},
+	})
+	if len(st.Active) != 1 {
+		t.Fatalf("Active = %+v, want one holder", st.Active)
+	}
+	st.Active[0].PIDs = h.PIDs
+	read := readFrom(map[string][]byte{
+		chromeUD + "/Default/Preferences": prefsWith("media_stream_camera", "https://meet.example.com:443", holdStart.Add(-2*time.Minute)),
+	})
+	AttachVia(context.Background(), f, &st, home, read)
+	if v := st.Active[0].Via; v == nil || v.Confidence != model.ConfLikely {
+		t.Errorf("Via = %+v, want likely from the start of the merged hold", v)
 	}
 }
 

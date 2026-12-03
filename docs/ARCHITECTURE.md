@@ -175,7 +175,9 @@ backfills and the stream all merge into it, in any order.
 **The reduce.** Because every line is the complete active set, state is never
 updated incrementally. `sensors.Reduce` folds the whole log, keyed by
 (kind, bundle id): a key appearing opens a hold at that event's time, a key
-disappearing closes it into a history interval. A key present in the very
+disappearing closes it into a history interval. A key that reappears within
+three seconds resumes the same hold with its original start and start certainty.
+Until it reappears, it is not active. A key present in the very
 first event of the log started before the window, so its start is unknown and
 it renders as `≥ 12h 0m`, never as an exact time. History keeps the 200 most
 recent closed intervals. An empty log is `unknown`, not idle.

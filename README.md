@@ -196,7 +196,8 @@ macOS attributes a sensor to an application, not a process, and a `kill` hint mu
 bystander. `c` copies the line to the clipboard. onair never runs it.
 
 `h` switches the Sensors panel to history: each hold that ended in the window read, with its start,
-end and length.
+end and length. If the same app re-acquires the same sensor within three seconds,
+onair shows one hold and keeps its original start time.
 
 ### Network (`2`)
 

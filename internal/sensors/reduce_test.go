@@ -88,12 +88,47 @@ func TestReduceClose(t *testing.T) {
 	}
 }
 
-func TestReduceReopen(t *testing.T) {
-	st := Reduce([]Event{evAt(0), evAt(1, entX), evAt(2), evAt(3, entX)})
+func TestReduceReopenAfterLongGap(t *testing.T) {
+	st := Reduce([]Event{evAt(0), evAt(1, entX), evAt(2), evAt(6, entX)})
 	if len(st.Active) != 1 || len(st.History) != 1 {
 		t.Fatalf("got %+v", st)
 	}
-	mustHold(t, st, 0, model.KindCamera, "x.x", at(3), true)
+	mustHold(t, st, 0, model.KindCamera, "x.x", at(6), true)
+	mustInterval(t, st, 0, model.KindCamera, "x.x", at(1), at(2), true)
+}
+
+func TestReduceReopenKeepsStartAcrossShortGaps(t *testing.T) {
+	events := []Event{evAt(0), evAt(1, entX), evAt(2), evAt(5, entX), evAt(6), evAt(7, entX)}
+	st := Reduce(events)
+	if len(st.Active) != 1 || len(st.History) != 0 {
+		t.Fatalf("got %+v", st)
+	}
+	mustHold(t, st, 0, model.KindCamera, "x.x", at(1), true)
+
+	st = Reduce(append(events, evAt(9)))
+	if len(st.Active) != 0 || len(st.History) != 1 {
+		t.Fatalf("got %+v", st)
+	}
+	mustInterval(t, st, 0, model.KindCamera, "x.x", at(1), at(9), true)
+}
+
+func TestReduceReopenKeepsUnknownStart(t *testing.T) {
+	st := Reduce([]Event{evAt(0, entX), evAt(1), evAt(2, entX)})
+	if len(st.Active) != 1 || len(st.History) != 0 {
+		t.Fatalf("got %+v", st)
+	}
+	mustHold(t, st, 0, model.KindCamera, "x.x", at(0), false)
+}
+
+func TestReduceDoesNotMergeDifferentKeys(t *testing.T) {
+	micX := Entry{model.KindMic, "X", "x.x"}
+	cameraY := Entry{model.KindCamera, "Y", "y.y"}
+	st := Reduce([]Event{evAt(0), evAt(1, entX), evAt(2, micX, cameraY)})
+	if len(st.Active) != 2 || len(st.History) != 1 {
+		t.Fatalf("got %+v", st)
+	}
+	mustHold(t, st, 0, model.KindCamera, "y.y", at(2), true)
+	mustHold(t, st, 1, model.KindMic, "x.x", at(2), true)
 	mustInterval(t, st, 0, model.KindCamera, "x.x", at(1), at(2), true)
 }
 
@@ -171,13 +206,13 @@ func TestReduceHistoryNewestFirst(t *testing.T) {
 func TestReduceHistoryCapped(t *testing.T) {
 	events := []Event{evAt(0)}
 	for i := 0; i < 250; i++ {
-		events = append(events, evAt(1+2*i, entX), evAt(2+2*i))
+		events = append(events, evAt(1+5*i, entX), evAt(2+5*i))
 	}
 	st := Reduce(events)
 	if len(st.History) != MaxHistory {
 		t.Fatalf("len(History) = %d, want %d", len(st.History), MaxHistory)
 	}
-	lastClose := at(2 + 2*249)
+	lastClose := at(2 + 5*249)
 	if !st.History[0].End.Equal(lastClose) {
 		t.Errorf("History[0].End = %v, want %v", st.History[0].End, lastClose)
 	}
