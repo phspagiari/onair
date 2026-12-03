@@ -25,7 +25,7 @@ jobs:
 
       # The floor is whatever go.mod declares, so the README's "Go 1.24+" is a
       # tested claim rather than an assertion.
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
