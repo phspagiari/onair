@@ -403,13 +403,15 @@ so a flow whose host was an address has an empty host and shows as
 sentences that say what the rows add up to. It reads only the `AppExposure`:
 each verdict carries its agent's adapter, scope and logged protocols (not in
 the JSON, which has them in `network.agents`). The rules, in order: an agent
-that steers the app with logged hosts, judged against the TLS results for
-those hosts (`LOCAL CA` on every checked one: it can read what the app sends
+with steered flows of named hosts, whatever its verdict (a rule can bypass some
+hosts and leave others steered), its port-443 hosts judged against the TLS
+results for those hosts (`LOCAL CA` on every checked one: it can read what the app sends
 inside TLS, followed once by "content the app encrypts end to end stays
 unreadable"; public on every one: no re-signing seen; a mix: counted; no
-check: press `t`); an agent that bypasses the app, by rule or from its log;
+check: press `t`; none of them tested: said so), and its hosts steered on other
+ports on a line of their own; an agent that bypasses the app, by rule or from its log;
 any other agent with an adapter, in words; each TCP port outside a web-only
-scope; the UDP sockets an agent whose log lacks UDP cannot speak for;
+scope; the connected UDP sockets an agent whose log lacks UDP cannot speak for;
 the agents without an adapter; the TLS check's caveat (it runs from onair,
 and a pinning app refuses a re-signed chain); and what onair does not check.
 Unreadable sockets turn the port and UDP lines into one `?` line; no agent is

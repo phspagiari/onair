@@ -348,9 +348,9 @@ never picks one. `--json` adds an `app` object instead of the section.
 
 ```text
 APP
+  ? Example Agent steers this app's HTTPS (1 host). Press t (or --tls) to see whether it re-signs them.
   ○ Example Agent bypasses this app (rule bypass Example Chat for chat.example.com).
   ○ TCP port 5222 is outside Example Agent's web scope: not steered by it.
-  ? 1 UDP socket (not connected): Example Agent logged no UDP flows, so whether that socket passes through it is unknown.
   ? 1 other traffic agent (com.example.vpn.ext) has no adapter: what it sees of this app is unknown.
   ? The TLS check runs from onair, not from the app; an app that pins certificates refuses a re-signed chain, and onair cannot tell which happened.
     Not checked here: screen capture (see Live), Accessibility and other privacy permissions, files the app stores on disk.
@@ -414,8 +414,10 @@ APP
     Not checked here: screen capture (see Live), Accessibility and other privacy permissions, files the app stores on disk.
 ```
 
-The first line needs both halves: the agent steers the hosts (from its flow log) and the TLS check
-saw those hosts' chains signed by a CA in the System keychain. Without the check it asks for `t`
+The first line needs both halves: the agent steers the hosts on port 443 (from its flow log,
+whatever its verdict: a rule can bypass some hosts and leave others steered) and the TLS check saw
+those hosts' chains signed by a CA in the System keychain. Hosts it steers on other ports get a
+line of their own, since the check, made on 443, says nothing about them. Without the check it asks for `t`
 or `--tls`; with public chains it says no re-signing was seen. Re-signing lets the agent read what
 the app sends inside TLS, but not what the app encrypts end to end before sending. A port outside a
 web-only scope is not steered by that agent. UDP 443 is commonly QUIC; an agent whose log covers
