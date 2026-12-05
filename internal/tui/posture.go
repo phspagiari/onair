@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/phspagiari/onair/internal/collect"
 	"github.com/phspagiari/onair/internal/model"
@@ -285,13 +286,39 @@ func (m Model) postureStrip() []string {
 	iw, n := m.width-boxBorder, m.stripLines()
 	title, body := "loading…", []string(nil)
 	if m.viewLoaded() {
-		title, body = m.rowStrip(m.selectedRow(), n-1)
+		r := m.selectedRow()
+		if len(r.Cells) == 1 && len(r.Detail) == 0 && r.Hint == "" && lipgloss.Width(r.Cells[0]) > iw {
+			// A sentence (the app summary) is read whole here: the list cuts it.
+			wrapped := wrapWords(r.Cells[0], iw)
+			title, body = wrapped[0], wrapped[1:min(len(wrapped), n)]
+		} else {
+			title, body = m.rowStrip(r, n-1)
+		}
 	}
 	lines := []string{styleBold.Render(trunc(title, iw))}
 	for _, l := range body {
 		lines = append(lines, trunc(l, iw))
 	}
 	return renderBox("Selected", false, m.width, n+border, lines, "", false)
+}
+
+// wrapWords breaks s at spaces into lines at most w columns wide; a word wider than w
+// is a line of its own (and is cut when shown). It always returns at least one line.
+func wrapWords(s string, w int) []string {
+	var out []string
+	cur := ""
+	for _, word := range strings.Fields(s) {
+		switch {
+		case cur == "":
+			cur = word
+		case lipgloss.Width(cur)+1+lipgloss.Width(word) <= w:
+			cur += " " + word
+		default:
+			out = append(out, cur)
+			cur = word
+		}
+	}
+	return append(out, cur)
 }
 
 // rowStrip is the title and at most room lines below it. The hint, when there is one,

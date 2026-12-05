@@ -1,7 +1,12 @@
  onair · mbp    1 Live  2 Network  3 Device  4 Browser  [5 Apps]                           10:00:00 
 ╭ Apps · Example Chat ─────────────────────────────────────────────────────────────────────────────╮
+│ SUMMARY                                                                                          │
+│ › ? Example Agent steers this app's HTTPS (2 hosts). Press t (or --tls) to see whether it re-si… │
+│   ○ TCP port 5222 is outside Example Agent's web scope: not steered by it.                       │
+│   ? The TLS check runs from onair, not from the app; an app that pins certificates refuses a re… │
+│     Not checked here: screen capture (see Live), Accessibility and other privacy permissions, f… │
 │ APP                                                                                              │
-│ › ● App  Example Chat  com.example.chat  pids 100, 101                                           │
+│   ● App  Example Chat  com.example.chat  pids 100, 101                                           │
 │ SOCKETS                                                                                          │
 │     Socket  TCP 192.0.2.10:50000 → 198.51.100.20:443   ESTABLISHED  pid 100                      │
 │     Socket  TCP 192.0.2.10:50001 → 198.51.100.21:5222  ESTABLISHED  pid 100                      │
@@ -14,15 +19,10 @@
 │     Flow           chat.example.com:443   steered ×2  01-15 09:30:00 – 01-15 09:40:00            │
 │     Flow           media.example.com:443  steered ×1  01-15 09:50:00                             │
 │ TLS CHECK                                                                                        │
-│     press t: one handshake each to this app's 2 busiest hosts                                    │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╰───────────────────────────────────────────────────────────────────────────────────── 1-19 of 20 ─╯
 ╭ Selected ────────────────────────────────────────────────────────────────────────────────────────╮
-│ App · Example Chat                                                                               │
-│ bundle id com.example.chat                                                                       │
+│ Example Agent steers this app's HTTPS (2 hosts). Press t (or --tls) to see whether it re-signs   │
+│ them.                                                                                            │
 │                                                                                                  │
 │                                                                                                  │
 │                                                                                                  │
