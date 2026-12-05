@@ -214,3 +214,35 @@ func TestJSONAppAddsTheAppKeyOnly(t *testing.T) {
 		t.Error("another app's host in the JSON")
 	}
 }
+
+// The summary's inputs stay out of the app JSON: only the snapshot's agents carry the
+// agent's logged protocols.
+func TestJSONAppAgentKeys(t *testing.T) {
+	var j bytes.Buffer
+	if err := JSONApp(&j, agentSnapshot(), chatExposure()); err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Network struct {
+			Agents []map[string]json.RawMessage `json:"agents"`
+		} `json:"network"`
+		App struct {
+			Agents []map[string]json.RawMessage `json:"agents"`
+		} `json:"app"`
+	}
+	if err := json.Unmarshal(j.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range doc.App.Agents {
+		for _, k := range []string{"adapter", "scope", "logged_protocols", "Adapter", "Scope", "LoggedProtocols"} {
+			if _, ok := a[k]; ok {
+				t.Errorf("app.agents[] has %q", k)
+			}
+		}
+	}
+	for _, a := range doc.Network.Agents {
+		if _, ok := a["logged_protocols"]; !ok {
+			t.Errorf("network.agents[] lacks logged_protocols: %v", a)
+		}
+	}
+}

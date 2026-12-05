@@ -27,8 +27,9 @@ const (
 // something that can see or read the traffic, ○ something it does not pass through, ?
 // what is unknown. In order:
 //
-//  1. per agent that steers the app (steered or partly steered, with steered flows):
-//     whether the TLS check saw its hosts re-signed, then, once, the end-to-end line;
+//  1. per agent with steered flows of named hosts, whatever its verdict: whether the
+//     TLS check saw its port-443 hosts re-signed, and its hosts steered on other ports,
+//     which the check cannot speak for; then, once, the end-to-end line;
 //  2. per agent that bypasses the app: by its rule or from its flow log;
 //  3. per agent with an adapter that neither line names: its verdict in words;
 //  4. per web-scoped agent, each TCP remote port outside that scope;
@@ -61,14 +62,21 @@ func AppSummaryRows(e model.AppExposure) []Row {
 	named := map[string]bool{} // agents lines 1 and 2 already speak for
 	resigned := false
 	for _, v := range adapted {
-		hosts := steeredHosts(v)
-		if (v.Verdict != model.VerdictSteered && v.Verdict != model.VerdictPartly) || len(hosts) == 0 {
+		https, others, bypassed := flowHosts(v)
+		if len(https) == 0 && len(others) == 0 {
 			continue
 		}
+		// Steered flows decide line 1 whatever the verdict: a rule can bypass some of
+		// an app's hosts and leave the others steered.
 		named[v.Agent] = true
-		marker, sentence, re := steeredLine(v.Agent, hosts, e)
-		resigned = resigned || re
-		add(marker, sentence)
+		if len(https) > 0 {
+			marker, sentence, re := steeredLine(v.Agent, https, bypassed, e)
+			resigned = resigned || re
+			add(marker, sentence)
+		}
+		if len(others) > 0 {
+			add(MarkerOn, otherPortsLine(v.Agent, others))
+		}
 	}
 	if resigned {
 		add(MarkerOff, sumEndToEnd)
@@ -106,7 +114,7 @@ func AppSummaryRows(e model.AppExposure) []Row {
 				add(MarkerOff, "TCP port "+strconv.Itoa(p)+" is outside "+v.Agent+"'s web scope: not steered by it.")
 			}
 		}
-		if udp := udpSockets(e.Sockets); len(udp) > 0 {
+		if udp := udpPorts(e.Sockets); len(udp) > 0 {
 			for _, v := range adapted {
 				if !containsFold(v.LoggedProtocols, model.ProtoUDP) {
 					add(MarkerUnknown, udpLine(udp, v.Agent))
@@ -138,21 +146,93 @@ func AppSummaryRows(e model.AppExposure) []Row {
 	return cleanRows(rs)
 }
 
-// steeredHosts are the distinct host names of the agent's steered flows for the app.
-func steeredHosts(v model.AppAgentVerdict) []string {
-	var hosts []string
+// flowHosts reads the agent's named flows for the app: https are the distinct hosts
+// steered on port 443, the only port the TLS check tests; others are the ports of the
+// hosts steered on any other port (0 = not logged), with their host count; bypassed is
+// the number of hosts that only ever were bypassed. A flow without a host name is left
+// out: nothing can be said of its chain.
+func flowHosts(v model.AppAgentVerdict) (https []string, others map[int][]string, bypassed int) {
+	others = map[int][]string{}
+	var steered, notSteered []string
 	for _, f := range v.Flows {
-		if f.Decision == model.FlowSteered && f.Host != "" && !containsFold(hosts, f.Host) {
-			hosts = append(hosts, f.Host)
+		if f.Host == "" {
+			continue
+		}
+		if f.Decision != model.FlowSteered {
+			if !containsFold(notSteered, f.Host) {
+				notSteered = append(notSteered, f.Host)
+			}
+			continue
+		}
+		if !containsFold(steered, f.Host) {
+			steered = append(steered, f.Host)
+		}
+		if f.Port == 443 {
+			if !containsFold(https, f.Host) {
+				https = append(https, f.Host)
+			}
+		} else if !containsFold(others[f.Port], f.Host) {
+			others[f.Port] = append(others[f.Port], f.Host)
 		}
 	}
-	return hosts
+	for _, h := range notSteered {
+		if !containsFold(steered, h) {
+			bypassed++
+		}
+	}
+	return https, others, bypassed
 }
 
-// steeredLine is line 1 for one agent: what the TLS check saw of its steered hosts.
-// resigned is true when it saw at least one of them re-signed by a local CA.
-func steeredLine(agent string, hosts []string, e model.AppExposure) (marker, sentence string, resigned bool) {
-	lead := agent + " steers this app's HTTPS (" + countText(len(hosts), "host", "hosts") + ")"
+// otherPortsLine is the agent's steered hosts on ports other than 443: steered, but
+// outside what the TLS check can speak for.
+func otherPortsLine(agent string, others map[int][]string) string {
+	var ports []int
+	var hosts []string
+	for p, hs := range others {
+		ports = append(ports, p)
+		for _, h := range hs {
+			if !containsFold(hosts, h) {
+				hosts = append(hosts, h)
+			}
+		}
+	}
+	sort.Ints(ports)
+	var nums []string
+	unlogged := false
+	for _, p := range ports {
+		if p == 0 {
+			unlogged = true
+		} else {
+			nums = append(nums, strconv.Itoa(p))
+		}
+	}
+	var where []string
+	switch len(nums) {
+	case 0:
+	case 1:
+		where = append(where, "port "+nums[0])
+	default:
+		where = append(where, "ports "+strings.Join(nums, ", "))
+	}
+	if unlogged {
+		where = append(where, "a port not logged")
+	}
+	return agent + " steers this app's traffic to " + countText(len(hosts), "host", "hosts") + " on " + joinAnd(where) +
+		"; the TLS check, made on port 443, says nothing about that traffic."
+}
+
+// steeredLine is line 1 for one agent: what the TLS check saw of its steered HTTPS
+// hosts. bypassed is the count of the app's other hosts the agent bypasses. resigned is
+// true when the check saw at least one of the hosts re-signed by a local CA.
+func steeredLine(agent string, hosts []string, bypassed int, e model.AppExposure) (marker, sentence string, resigned bool) {
+	count := countText(len(hosts), "host", "hosts")
+	if bypassed > 0 {
+		count += "; it bypasses " + strconv.Itoa(bypassed) + " other"
+		if bypassed > 1 {
+			count += "s"
+		}
+	}
+	lead := agent + " steers this app's HTTPS (" + count + ")"
 	if e.TLSCheckedAt == nil {
 		return MarkerUnknown, lead + ". Press t (or --tls) to see whether it re-signs them.", false
 	}
@@ -179,6 +259,8 @@ func steeredLine(agent string, hosts []string, e model.AppExposure) (marker, sen
 	sort.Strings(cas)
 	byCA := joinAnd(cas)
 	switch {
+	case re+public+undetermined == 0:
+		return MarkerUnknown, lead + "; the TLS check did not test any of them.", false
 	case re > 0 && public == 0 && undetermined == 0:
 		verb := " re-signs it: "
 		if len(cas) > 1 {
@@ -201,8 +283,8 @@ func steeredLine(agent string, hosts []string, e model.AppExposure) (marker, sen
 	return MarkerUnknown, lead + "; the TLS check could not tell whether it re-signs them.", false
 }
 
-// otherLine is line 3: an agent with an adapter that neither steers the app with a
-// logged host nor bypasses it.
+// otherLine is line 3: an agent with an adapter that neither steered a named host of the
+// app nor bypasses it.
 func otherLine(v model.AppAgentVerdict) (marker, sentence string) {
 	switch v.Verdict {
 	case model.VerdictSteered, model.VerdictPartly:
@@ -213,7 +295,7 @@ func otherLine(v model.AppAgentVerdict) (marker, sentence string) {
 		if v.Rule != "" {
 			s += " (rule " + v.Rule + ")"
 		}
-		return MarkerOn, s + "; it logged no host for this app, so the TLS check has nothing to test."
+		return MarkerOn, s + "; its flow log shows no steered host name for this app."
 	case model.VerdictOutsideScope:
 		return "", "" // the port lines say it
 	}
@@ -239,53 +321,43 @@ func tcpPortsOutsideWeb(socks []model.AppSocket) []int {
 	return out
 }
 
-func udpSockets(socks []model.AppSocket) []model.AppSocket {
-	var out []model.AppSocket
+// udpPorts are the remote ports of the connected UDP sockets, one per socket. An
+// unconnected socket has no destination to speak of, as in the verdict's notes.
+func udpPorts(socks []model.AppSocket) []int {
+	var out []int
 	for _, s := range socks {
-		if strings.EqualFold(s.Proto, model.ProtoUDP) {
-			out = append(out, s)
+		if !strings.EqualFold(s.Proto, model.ProtoUDP) {
+			continue
+		}
+		if p, ok := agents.RemotePort(s.Remote); ok {
+			out = append(out, p)
 		}
 	}
 	return out
 }
 
-// udpLine is line 5 for one agent: "<N> UDP socket(s) (port(s) <list>[; <k> not
-// connected])".
-func udpLine(udp []model.AppSocket, agent string) string {
+// udpLine is line 5 for one agent: "<N> UDP socket(s) (port(s) <list>)".
+func udpLine(udp []int, agent string) string {
 	var ports []int
-	unconnected := 0
-	for _, s := range udp {
-		p, ok := agents.RemotePort(s.Remote)
-		switch {
-		case !ok:
-			unconnected++
-		case !slices.Contains(ports, p):
+	for _, p := range udp {
+		if !slices.Contains(ports, p) {
 			ports = append(ports, p)
 		}
 	}
 	sort.Ints(ports)
-	var where []string
-	if len(ports) > 0 {
-		list := make([]string, len(ports))
-		for i, p := range ports {
-			list[i] = strconv.Itoa(p)
-		}
-		label := "port "
-		if len(ports) > 1 {
-			label = "ports "
-		}
-		where = append(where, label+strings.Join(list, ", "))
+	list := make([]string, len(ports))
+	for i, p := range ports {
+		list[i] = strconv.Itoa(p)
 	}
-	switch {
-	case unconnected == len(udp):
-		where = append(where, "not connected")
-	case unconnected > 0:
-		where = append(where, strconv.Itoa(unconnected)+" not connected")
+	label := "port "
+	if len(ports) > 1 {
+		label = "ports "
 	}
+	where := label + strings.Join(list, ", ")
 	if len(udp) == 1 {
-		return "1 UDP socket (" + strings.Join(where, "; ") + "): " + agent + " logged no UDP flows, so whether that socket passes through it is unknown."
+		return "1 UDP socket (" + where + "): " + agent + " logged no UDP flows, so whether that socket passes through it is unknown."
 	}
-	return strconv.Itoa(len(udp)) + " UDP sockets (" + strings.Join(where, "; ") + "): " + agent + " logged no UDP flows, so whether they pass through it is unknown."
+	return strconv.Itoa(len(udp)) + " UDP sockets (" + where + "): " + agent + " logged no UDP flows, so whether they pass through it is unknown."
 }
 
 func containsFold(list []string, s string) bool {

@@ -169,7 +169,7 @@ func TestAppSummary(t *testing.T) {
 			},
 		},
 		{
-			name: "TLS checked other hosts only",
+			name: "TLS check failed on a steered host",
 			edit: func(e *model.AppExposure) {
 				e.TLS = []model.TLSResult{{Host: "media.chat.example.com", Err: "dial tcp: i/o timeout"}}
 			},
@@ -203,7 +203,7 @@ func TestAppSummary(t *testing.T) {
 			},
 		},
 		{
-			name: "UDP sockets partly connected",
+			name: "unconnected UDP sockets are left out, as in the verdict notes",
 			edit: func(e *model.AppExposure) {
 				e.Sockets = append(e.Sockets, model.AppSocket{Proto: "UDP", Local: "*:5353", PID: 100})
 				e.Agents = e.Agents[:1]
@@ -211,8 +211,96 @@ func TestAppSummary(t *testing.T) {
 			want: []string{
 				"●|Example Agent steers this app's HTTPS (2 hosts) and ca.example.com re-signs it: the agent can read what the app sends inside TLS — hosts, timing, sizes, and any content the app does not encrypt itself.",
 				wantE2E, wantPort,
-				"?|3 UDP sockets (port 443; 1 not connected): Example Agent logged no UDP flows, so whether they pass through it is unknown.",
+				wantUDP,
 				wantCaveat, wantNotCheck,
+			},
+		},
+		{
+			name: "a bypass rule for some hosts leaves the steered ones in line 1",
+			edit: func(e *model.AppExposure) {
+				e.Agents[0].Verdict, e.Agents[0].Rule = model.VerdictBypassed, "bypass Example Chat for push.chat.example.com"
+				e.Agents = e.Agents[:1]
+			},
+			want: []string{
+				"●|Example Agent steers this app's HTTPS (2 hosts) and ca.example.com re-signs it: the agent can read what the app sends inside TLS — hosts, timing, sizes, and any content the app does not encrypt itself.",
+				wantE2E,
+				"○|Example Agent bypasses this app (rule bypass Example Chat for push.chat.example.com).",
+				wantPort, wantUDP, wantCaveat, wantNotCheck,
+			},
+		},
+		{
+			name: "TLS check tested none of the steered hosts",
+			edit: func(e *model.AppExposure) {
+				e.TLS = []model.TLSResult{publicTLS("other.example.com")}
+				e.Agents = e.Agents[:1]
+			},
+			want: []string{
+				"?|Example Agent steers this app's HTTPS (2 hosts); the TLS check did not test any of them.",
+				wantPort, wantUDP, wantCaveat, wantNotCheck,
+			},
+		},
+		{
+			name: "steered on another port is not HTTPS",
+			edit: func(e *model.AppExposure) {
+				e.Agents[0].Flows = []model.AppFlowSummary{
+					{Host: "api.chat.example.com", Port: 80, Decision: model.FlowSteered, Count: 3},
+					{Host: "media.chat.example.com", Port: 0, Decision: model.FlowSteered, Count: 1},
+				}
+				e.Agents = e.Agents[:1]
+			},
+			want: []string{
+				"●|Example Agent steers this app's traffic to 2 hosts on port 80 and a port not logged; the TLS check, made on port 443, says nothing about that traffic.",
+				wantPort, wantUDP, wantCaveat, wantNotCheck,
+			},
+		},
+		{
+			name: "partly steered counts the bypassed hosts",
+			edit: func(e *model.AppExposure) {
+				e.Agents[0].Flows[1].Decision = model.FlowBypassed
+				e.TLS = e.TLS[:1]
+				e.Agents = e.Agents[:1]
+			},
+			want: []string{
+				"●|Example Agent steers this app's HTTPS (1 host; it bypasses 1 other) and ca.example.com re-signs it: the agent can read what the app sends inside TLS — hosts, timing, sizes, and any content the app does not encrypt itself.",
+				wantE2E, wantPort, wantUDP, wantCaveat, wantNotCheck,
+			},
+		},
+		{
+			name: "several local CAs",
+			edit: func(e *model.AppExposure) {
+				e.TLS[1].LocalCA = "ca2.example.com"
+				e.Agents = e.Agents[:1]
+			},
+			want: []string{
+				"●|Example Agent steers this app's HTTPS (2 hosts) and ca.example.com and ca2.example.com re-sign it: the agent can read what the app sends inside TLS — hosts, timing, sizes, and any content the app does not encrypt itself.",
+				wantE2E, wantPort, wantUDP, wantCaveat, wantNotCheck,
+			},
+		},
+		{
+			name: "re-signed and undetermined",
+			edit: func(e *model.AppExposure) {
+				e.TLS[1] = model.TLSResult{Host: "media.chat.example.com", Err: "dial tcp: i/o timeout"}
+				e.Agents = e.Agents[:1]
+			},
+			want: []string{
+				"●|Example Agent steers this app's HTTPS (2 hosts); of the 2 the TLS check saw, 1 is re-signed by ca.example.com and 1 could not be told: the agent can read what the app sends inside TLS to a re-signed host — hosts, timing, sizes, and any content the app does not encrypt itself.",
+				wantE2E, wantPort, wantUDP, wantCaveat, wantNotCheck,
+			},
+		},
+		{
+			name: "two agents with adapters",
+			edit: func(e *model.AppExposure) {
+				second := model.AppAgentVerdict{
+					Agent: "Example Gateway", Verdict: model.VerdictBypassed, Rule: "bypass Example Chat",
+					Adapter: "gateway", Scope: model.ScopeAll, LoggedProtocols: []string{model.ProtoTCP, model.ProtoUDP},
+				}
+				e.Agents = []model.AppAgentVerdict{e.Agents[0], second}
+			},
+			want: []string{
+				"●|Example Agent steers this app's HTTPS (2 hosts) and ca.example.com re-signs it: the agent can read what the app sends inside TLS — hosts, timing, sizes, and any content the app does not encrypt itself.",
+				wantE2E,
+				"○|Example Gateway bypasses this app (rule bypass Example Chat).",
+				wantPort, wantUDP, wantCaveat, wantNotCheck,
 			},
 		},
 		{
@@ -224,7 +312,7 @@ func TestAppSummary(t *testing.T) {
 				e.Sockets = []model.AppSocket{}
 			},
 			want: []string{
-				"●|Example Agent steers this app (rule steer Example Chat); it logged no host for this app, so the TLS check has nothing to test.",
+				"●|Example Agent steers this app (rule steer Example Chat); its flow log shows no steered host name for this app.",
 				wantCaveat, wantNotCheck,
 			},
 		},

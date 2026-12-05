@@ -47,9 +47,9 @@ BROWSER
   ● Extension      Example Clipper  all sites · user · 1 profile
 
 APP
+  ? Example Agent steers this app's HTTPS (1 host). Press t (or --tls) to see whether it re-signs them.
   ○ Example Agent bypasses this app (rule bypass Example Chat for chat.example.com).
   ○ TCP port 5222 is outside Example Agent's web scope: not steered by it.
-  ? 1 UDP socket (not connected): Example Agent logged no UDP flows, so whether that socket passes through it is unknown.
   ? 1 other traffic agent (com.example.vpn.ext) has no adapter: what it sees of this app is unknown.
   ? The TLS check runs from onair, not from the app; an app that pins certificates refuses a re-signed chain, and onair cannot tell which happened.
     Not checked here: screen capture (see Live), Accessibility and other privacy permissions, files the app stores on disk.
