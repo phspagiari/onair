@@ -290,7 +290,11 @@ func (m Model) postureStrip() []string {
 		if len(r.Cells) == 1 && len(r.Detail) == 0 && r.Hint == "" && lipgloss.Width(r.Cells[0]) > iw {
 			// A sentence (the app summary) is read whole here: the list cuts it.
 			wrapped := wrapWords(r.Cells[0], iw)
-			title, body = wrapped[0], wrapped[1:min(len(wrapped), n)]
+			if len(wrapped) > n { // the strip is too short: say the sentence goes on
+				wrapped = wrapped[:n]
+				wrapped[n-1] = trunc(wrapped[n-1]+" …", iw)
+			}
+			title, body = wrapped[0], wrapped[1:]
 		} else {
 			title, body = m.rowStrip(r, n-1)
 		}
