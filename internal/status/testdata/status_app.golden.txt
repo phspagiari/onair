@@ -47,6 +47,12 @@ BROWSER
   ● Extension      Example Clipper  all sites · user · 1 profile
 
 APP
+  ○ Example Agent bypasses this app (rule bypass Example Chat for chat.example.com).
+  ○ TCP port 5222 is outside Example Agent's web scope: not steered by it.
+  ? 1 UDP socket (not connected): Example Agent logged no UDP flows, so whether that socket passes through it is unknown.
+  ? 1 other traffic agent (com.example.vpn.ext) has no adapter: what it sees of this app is unknown.
+  ? The TLS check runs from onair, not from the app; an app that pins certificates refuses a re-signed chain, and onair cannot tell which happened.
+    Not checked here: screen capture (see Live), Accessibility and other privacy permissions, files the app stores on disk.
   ● App             Example Chat  com.example.chat  pids 501, 502
     Socket          TCP 192.0.2.10:50000 → 198.51.100.20:5222  ESTABLISHED  pid 501
     Socket          UDP *:5353                                 pid 502
@@ -55,6 +61,6 @@ APP
   ○ Traffic agent   Example Agent        bypassed  (rule bypass Example Chat for chat.example.com)
   ! Note            port 5222 is outside the agent's web scope
     Flow            chat.example.com:443  steered ×12  01-15 08:00:00 – 01-15 09:00:00
-    Flow            (address only)        bypassed ×1  01-15 08:00:00
+    Flow            (no host name)        bypassed ×1  01-15 08:00:00
   ? Traffic agent   com.example.vpn.ext  unknown  (no adapter for this agent)
     TLS check       not run (use --tls)

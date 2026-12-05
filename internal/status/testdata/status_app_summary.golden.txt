@@ -1,0 +1,71 @@
+onair · mbp · 2026-01-15 10:00:00
+
+SENSORS
+  ● Camera        Google Chrome    1h 24m  com.google.Chrome  pid 105  via likely meet.example.com · profile Work
+  ● System audio  Example        ≥ 12h 0m  com.example.rec    pids 35100, 35102
+  ● xyz           Newcomer            30s  com.example.new    no process found
+  ○ Microphone    —
+  ○ Screen        —
+  ! log format changed? (3 unparsed lines)
+
+SHARING
+  ● Remote Login         on
+  ○ Screen Sharing       off
+  ? File Sharing         unknown  (launchctl exit 1)
+  ○ Remote Apple Events  off
+  ○ AirPlay Receiver     off (inferred)
+  ● Bluetooth            on (discoverable)
+
+LISTENERS  (own processes only; run with sudo to see all)
+   7000  *          ControlCenter   1240  alex
+   8000  127.0.0.1  node           23450  alex
+  49152  [::1]      rapportd         612  alex
+
+NETWORK
+  ○ System proxy     none
+  ○ VPN              Corp VPN  Disconnected  (com.example.vpn)
+  ● Network ext      com.example.vpn.nwextension  activated enabled
+  ● Traffic agent    Example Agent        web only (80, 443) · 1 app rule · policy Example Policy
+  ? Traffic agent    com.example.vpn.ext  policy not read (no adapter)
+  ● Managed payload  com.apple.webcontent-filter
+  ● Extra CA         ca.office.example.com  Example Corp  expires 2033-06-30
+    DNS              192.168.10.1  en1
+    Default route    192.168.10.1  en1
+    Tunnels          5  (utun0 … utun4)
+  ○ Firewall         off
+    TLS check        not run (use --tls)
+
+DEVICE
+  ● MDM              enrolled, user approved, not DEP  mdm.example.com
+    Profiles         12  (11 not removable)
+    Managed domains  13
+  ● Security ext     com.example.edr.agent  activated enabled
+  ○ System ext       none
+
+BROWSER
+  ● Cloud managed  Chrome
+  ● Extension      Example Clipper  all sites · user · 1 profile
+
+APP
+  ● Example Agent steers this app's HTTPS (2 hosts) and ca.example.com re-signs it: the agent can read what the app sends inside TLS — hosts, timing, sizes, and any content the app does not encrypt itself.
+  ○ Content the app encrypts end to end before sending stays unreadable to it.
+  ○ TCP port 5222 is outside Example Agent's web scope: not steered by it.
+  ? 2 UDP sockets (port 443): Example Agent logged no UDP flows, so whether they pass through it is unknown.
+  ? 2 other traffic agents (com.example.filter, com.example.vpn.ext) have no adapter: what they see of this app is unknown.
+  ? The TLS check runs from onair, not from the app; an app that pins certificates refuses a re-signed chain, and onair cannot tell which happened.
+    Not checked here: screen capture (see Live), Accessibility and other privacy permissions, files the app stores on disk.
+  ● App             Example Chat  com.example.chat  pid 501
+    Socket          TCP 192.0.2.10:50000 → 198.51.100.20:5222  ESTABLISHED  pid 501
+    Socket          UDP 192.0.2.10:50001 → 198.51.100.21:443   pid 501
+    Socket          UDP 192.0.2.10:50002 → 198.51.100.22:443   pid 501
+  ○ Network config  none
+  ● Traffic agent   Example Agent        partly steered
+  ! Note            port 5222 is outside the agent's web scope
+  ! Note            UDP port 443: the agent logs no UDP flows
+    Flow            api.chat.example.com:443    steered ×40  01-15 08:00:00 – 01-15 09:00:00
+    Flow            media.chat.example.com:443  steered ×9  01-15 08:00:00 – 01-15 09:00:00
+  ? Traffic agent   com.example.filter   unknown  (no adapter for this agent)
+  ? Traffic agent   com.example.vpn.ext  unknown  (no adapter for this agent)
+    TLS check       09:59:00, as seen by this process
+  ● api.chat.example.com    LOCAL CA  ca.example.com
+  ● media.chat.example.com  LOCAL CA  ca.example.com

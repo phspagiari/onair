@@ -45,13 +45,14 @@ func appExposure() model.AppExposure {
 		Agents: []model.AppAgentVerdict{
 			{
 				Agent: "Example Agent", Verdict: model.VerdictBypassed, Rule: "bypass Example Chat for chat.example.com",
+				Adapter: "example", Scope: model.ScopeWeb, LoggedProtocols: []string{model.ProtoTCP},
 				Notes: []string{"port 5222 is outside the agent's web scope"},
 				Flows: []model.AppFlowSummary{
 					{Host: "chat.example.com", Port: 443, Decision: model.FlowSteered, Count: 12, First: &first, Last: &last},
 					{Host: "", Port: 0, Decision: model.FlowBypassed, Count: 1, First: &first, Last: &first},
 				},
 			},
-			{Agent: "com.example.vpn.ext", Verdict: model.VerdictUnknown, Flows: []model.AppFlowSummary{}, Notes: []string{}, Err: "no adapter for this agent"},
+			{Agent: "com.example.vpn.ext", Verdict: model.VerdictUnknown, Scope: model.ScopeUnknown, Flows: []model.AppFlowSummary{}, Notes: []string{}, Err: "no adapter for this agent"},
 		},
 		Hosts: []string{"chat.example.com"},
 		TLS:   []model.TLSResult{},
@@ -76,6 +77,84 @@ func TestAppTextGolden(t *testing.T) {
 	}
 	if got != string(want) {
 		t.Errorf("text differs from %s\n--- got ---\n%s\n--- want ---\n%s", path, got, want)
+	}
+}
+
+// chatExposure is the README's "Reading the summary" example: a chat app whose HTTPS a
+// web-scoped agent steers and a local CA re-signs, with a chat port outside that scope,
+// UDP sockets the agent's log cannot speak for and two agents without an adapter.
+func chatExposure() model.AppExposure {
+	first, last := now.Add(-2*time.Hour), now.Add(-time.Hour)
+	checked := now.Add(-time.Minute)
+	noAdapter := func(id string) model.AppAgentVerdict {
+		return model.AppAgentVerdict{Agent: id, Verdict: model.VerdictUnknown, Scope: model.ScopeUnknown, Flows: []model.AppFlowSummary{}, Notes: []string{}, Err: "no adapter for this agent"}
+	}
+	return model.AppExposure{
+		Query: "Example Chat", BundleID: "com.example.chat", Name: "Example Chat", PIDs: []int{501},
+		Sockets: []model.AppSocket{
+			{Proto: "TCP", Local: "192.0.2.10:50000", Remote: "198.51.100.20:5222", State: "ESTABLISHED", PID: 501},
+			{Proto: "UDP", Local: "192.0.2.10:50001", Remote: "198.51.100.21:443", PID: 501},
+			{Proto: "UDP", Local: "192.0.2.10:50002", Remote: "198.51.100.22:443", PID: 501},
+		},
+		Configurations: []model.AppCoverage{},
+		Agents: []model.AppAgentVerdict{
+			{
+				Agent: "Example Agent", Verdict: model.VerdictPartly,
+				Adapter: "example", Scope: model.ScopeWeb, LoggedProtocols: []string{model.ProtoTCP},
+				Notes: []string{"port 5222 is outside the agent's web scope", "UDP port 443: the agent logs no UDP flows"},
+				Flows: []model.AppFlowSummary{
+					{Host: "api.chat.example.com", Port: 443, Decision: model.FlowSteered, Count: 40, First: &first, Last: &last},
+					{Host: "media.chat.example.com", Port: 443, Decision: model.FlowSteered, Count: 9, First: &first, Last: &last},
+				},
+			},
+			noAdapter("com.example.filter"),
+			noAdapter("com.example.vpn.ext"),
+		},
+		Hosts: []string{"api.chat.example.com", "media.chat.example.com"},
+		TLS: []model.TLSResult{
+			{Host: "api.chat.example.com", LocalCA: "ca.example.com", IssuerOrg: "Example Corp", IssuerCN: "ca.example.com"},
+			{Host: "media.chat.example.com", LocalCA: "ca.example.com", IssuerOrg: "Example Corp", IssuerCN: "ca.example.com"},
+		},
+		TLSCheckedAt: &checked,
+	}
+}
+
+func TestAppSummaryTextGolden(t *testing.T) {
+	const path = "testdata/status_app_summary.golden.txt"
+	var b bytes.Buffer
+	if err := TextApp(&b, agentSnapshot(), chatExposure(), now); err != nil {
+		t.Fatal(err)
+	}
+	got := b.String()
+	if *update {
+		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Errorf("text differs from %s\n--- got ---\n%s\n--- want ---\n%s", path, got, want)
+	}
+}
+
+// The summary opens the APP section, before the App row, and its sentences do not widen
+// the label column of the rows after it.
+func TestAppTextSummaryFirst(t *testing.T) {
+	var b bytes.Buffer
+	if err := TextApp(&b, agentSnapshot(), chatExposure(), now); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	app := out[strings.Index(out, "\nAPP\n")+len("\nAPP\n"):]
+	lines := strings.Split(app, "\n")
+	if !strings.HasPrefix(lines[0], "  ● Example Agent steers this app's HTTPS (2 hosts) and ca.example.com re-signs it") {
+		t.Errorf("first APP line = %q", lines[0])
+	}
+	if !strings.Contains(app, "\n  ● App             Example Chat  com.example.chat  pid 501\n") {
+		t.Errorf("App row not aligned on the labels:\n%s", app)
 	}
 }
 

@@ -203,6 +203,19 @@ func TestAppSummary(t *testing.T) {
 			},
 		},
 		{
+			name: "UDP sockets partly connected",
+			edit: func(e *model.AppExposure) {
+				e.Sockets = append(e.Sockets, model.AppSocket{Proto: "UDP", Local: "*:5353", PID: 100})
+				e.Agents = e.Agents[:1]
+			},
+			want: []string{
+				"●|Example Agent steers this app's HTTPS (2 hosts) and ca.example.com re-signs it: the agent can read what the app sends inside TLS — hosts, timing, sizes, and any content the app does not encrypt itself.",
+				wantE2E, wantPort,
+				"?|3 UDP sockets (port 443; 1 not connected): Example Agent logged no UDP flows, so whether they pass through it is unknown.",
+				wantCaveat, wantNotCheck,
+			},
+		},
+		{
 			name: "steered by rule without flows",
 			edit: func(e *model.AppExposure) {
 				e.Agents[0].Verdict, e.Agents[0].Rule = model.VerdictSteered, "steer Example Chat"

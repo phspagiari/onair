@@ -252,11 +252,22 @@ func writeNetwork(b *strings.Builder, s model.Snapshot) {
 	writeBlock(b, lines)
 }
 
-// writeApp prints rows.App under one heading. As in NETWORK, the TLS rows say how to
-// run the check when it has not run.
+// writeApp prints rows.App under one heading: the summary first, one sentence per line
+// (a sentence is not a label and must not widen the label column), then every other row
+// as one block. As in NETWORK, the TLS rows say how to run the check when it has not run.
 func writeApp(b *strings.Builder, a model.AppExposure, loc *time.Location) {
 	var lines []line
 	for _, sec := range rows.App(a, loc) {
+		if sec.Title == rows.TitleAppSummary {
+			for _, r := range sec.Rows {
+				marker := r.Marker
+				if marker == "" {
+					marker = " "
+				}
+				writeLine(b, "  "+marker+" "+strings.Join(r.Cells, "  "))
+			}
+			continue
+		}
 		for i, r := range sec.Rows {
 			cells := slices.Clone(r.Cells)
 			group := cells[0]

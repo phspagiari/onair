@@ -276,7 +276,10 @@ func udpLine(udp []model.AppSocket, agent string) string {
 		}
 		where = append(where, label+strings.Join(list, ", "))
 	}
-	if unconnected > 0 {
+	switch {
+	case unconnected == len(udp):
+		where = append(where, "not connected")
+	case unconnected > 0:
 		where = append(where, strconv.Itoa(unconnected)+" not connected")
 	}
 	if len(udp) == 1 {
