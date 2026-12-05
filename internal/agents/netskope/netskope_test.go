@@ -332,6 +332,9 @@ func TestReadHappyPath(t *testing.T) {
 		// media.example.com is in the exception list: the bypassed flow is reclassified.
 		t.Fatalf("flows = %+v", st.Flows)
 	}
+	if !reflect.DeepEqual(st.LoggedProtocols, []string{model.ProtoTCP}) {
+		t.Fatalf("LoggedProtocols = %v, want [tcp]", st.LoggedProtocols)
+	}
 }
 
 func TestReadExceptionReclassification(t *testing.T) {
@@ -384,6 +387,10 @@ func TestReadAllPolicyFilesFail(t *testing.T) {
 	}
 	if st.PolicyErr == "" || st.TrafficScope != model.ScopeUnknown || st.AppRules == nil || len(st.Flows) != 1 {
 		t.Fatalf("state = %+v", st)
+	}
+	// A fact of the log format, so it holds on the error path too.
+	if !reflect.DeepEqual(st.LoggedProtocols, []string{model.ProtoTCP}) {
+		t.Fatalf("LoggedProtocols = %v, want [tcp]", st.LoggedProtocols)
 	}
 }
 

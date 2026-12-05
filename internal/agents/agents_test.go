@@ -331,3 +331,111 @@ func TestRegistryIDsAreDistinct(t *testing.T) {
 		seen[a.ID()] = true
 	}
 }
+
+// UDP sockets never decide a verdict: only TCP sockets count toward the web scope
+// reasoning, and an agent whose log covers no UDP says so once per remote UDP port.
+func TestVerdictUDPSocketsAreNotedNotCounted(t *testing.T) {
+	app := Target{BundleID: "com.example.chat", Name: "Example Chat", Processes: []string{"ExampleApp"}}
+	state := func(scope string, logged []string, flows ...model.AgentFlow) model.AgentState {
+		return model.AgentState{Agent: "Example Agent", Adapter: "example", TrafficScope: scope, LoggedProtocols: logged, Flows: flows}
+	}
+	steeredFlow := flow("exampleapp", "chat.example.com", 443, model.FlowSteered, 0)
+	tcp := func(remote string) model.AppSocket {
+		return model.AppSocket{Proto: "TCP", Local: "192.0.2.1:50000", Remote: remote}
+	}
+	udp := func(remote string) model.AppSocket {
+		return model.AppSocket{Proto: "UDP", Local: "192.0.2.1:50001", Remote: remote}
+	}
+	tcpOnly := []string{model.ProtoTCP}
+	cases := []struct {
+		name    string
+		st      model.AgentState
+		sockets []model.AppSocket
+		verdict string
+		notes   []string
+	}{
+		{
+			name:    "a UDP 443 socket does not make steered flows partly steered",
+			st:      state(model.ScopeWeb, tcpOnly, steeredFlow),
+			sockets: []model.AppSocket{udp("198.51.100.20:443")},
+			verdict: model.VerdictSteered, notes: []string{"UDP port 443: the agent logs no UDP flows"},
+		},
+		{
+			name:    "a UDP 443 socket is not web evidence: TCP 5222 is outside the scope",
+			st:      state(model.ScopeWeb, tcpOnly),
+			sockets: []model.AppSocket{tcp("198.51.100.7:5222"), udp("198.51.100.20:443")},
+			verdict: model.VerdictOutsideScope,
+			notes:   []string{"port 5222 is outside the agent's web scope", "UDP port 443: the agent logs no UDP flows"},
+		},
+		{
+			name:    "a UDP port off the web scope does not make steered flows partly steered",
+			st:      state(model.ScopeWeb, tcpOnly, steeredFlow),
+			sockets: []model.AppSocket{tcp("198.51.100.7:443"), udp("198.51.100.20:3478")},
+			verdict: model.VerdictSteered, notes: []string{"UDP port 3478: the agent logs no UDP flows"},
+		},
+		{
+			name:    "an agent that logs UDP gets no UDP note",
+			st:      state(model.ScopeWeb, []string{"tcp", "UDP"}, steeredFlow),
+			sockets: []model.AppSocket{udp("198.51.100.20:3478"), udp("198.51.100.20:443")},
+			verdict: model.VerdictSteered, notes: []string{},
+		},
+		{
+			name:    "one note per distinct UDP port, ascending; unconnected UDP adds none",
+			st:      state(model.ScopeWeb, tcpOnly, steeredFlow),
+			sockets: []model.AppSocket{udp("198.51.100.20:443"), udp("198.51.100.21:443"), udp("198.51.100.22:3478"), {Proto: "UDP", Local: "*:5353"}},
+			verdict: model.VerdictSteered,
+			notes:   []string{"UDP port 443: the agent logs no UDP flows", "UDP port 3478: the agent logs no UDP flows"},
+		},
+		{
+			name:    "the UDP note applies whatever the scope",
+			st:      state(model.ScopeAll, nil),
+			sockets: []model.AppSocket{udp("198.51.100.20:443")},
+			verdict: model.VerdictUnknown, notes: []string{"UDP port 443: the agent logs no UDP flows"},
+		},
+		{
+			name:    "protocol is compared case-insensitively",
+			st:      state(model.ScopeWeb, tcpOnly),
+			sockets: []model.AppSocket{{Proto: "tcp", Remote: "198.51.100.7:5222"}, {Proto: "udp", Remote: "198.51.100.20:443"}},
+			verdict: model.VerdictOutsideScope,
+			notes:   []string{"port 5222 is outside the agent's web scope", "UDP port 443: the agent logs no UDP flows"},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			v := Verdict(c.st, app, c.sockets, true)
+			if v.Verdict != c.verdict || !reflect.DeepEqual(v.Notes, c.notes) {
+				t.Errorf("Verdict = %q notes %q, want %q notes %q", v.Verdict, v.Notes, c.verdict, c.notes)
+			}
+		})
+	}
+}
+
+func TestVerdictCarriesTheAgentsOwnFacts(t *testing.T) {
+	app := Target{Name: "Example Chat"}
+	st := model.AgentState{Agent: "Example Agent", Adapter: "example", TrafficScope: model.ScopeWeb, LoggedProtocols: []string{model.ProtoTCP}}
+	v := Verdict(st, app, nil, true)
+	if v.Adapter != "example" || v.Scope != model.ScopeWeb || !reflect.DeepEqual(v.LoggedProtocols, []string{"tcp"}) {
+		t.Errorf("verdict = %+v", v)
+	}
+	st.LoggedProtocols[0] = "changed"
+	if len(v.LoggedProtocols) != 1 || v.LoggedProtocols[0] != "tcp" {
+		t.Errorf("LoggedProtocols aliases the state's slice: %v", v.LoggedProtocols)
+	}
+
+	v = Verdict(model.AgentState{Agent: "com.example.other.tunnel", TrafficScope: model.ScopeUnknown, PolicyErr: NoAdapter}, app, nil, true)
+	if v.Adapter != "" || v.Scope != model.ScopeUnknown || v.Verdict != model.VerdictUnknown {
+		t.Errorf("no-adapter verdict = %+v", v)
+	}
+}
+
+func TestNormaliseGivesLoggedProtocolsANonNilValue(t *testing.T) {
+	st := model.AgentState{}
+	normalise(&st)
+	if st.LoggedProtocols == nil || len(st.LoggedProtocols) != 0 {
+		t.Errorf("LoggedProtocols = %#v, want []string{}", st.LoggedProtocols)
+	}
+	b, err := json.Marshal(st)
+	if err != nil || !strings.Contains(string(b), `"logged_protocols":[]`) {
+		t.Errorf("json = %s err %v", b, err)
+	}
+}

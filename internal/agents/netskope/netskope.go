@@ -51,6 +51,8 @@ func (Adapter) Read(in source.Inputs) (model.AgentState, error) {
 		Adapter:      Adapter{}.ID(),
 		TrafficScope: model.ScopeUnknown,
 		AppRules:     []model.AgentAppRule{},
+		// Its flow-log templates are TCP only; a fact of the log format, set on every path.
+		LoggedProtocols: []string{model.ProtoTCP},
 	}
 
 	var policyErrs, flowsErrs []string

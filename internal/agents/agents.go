@@ -10,6 +10,7 @@
 package agents
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -148,6 +149,9 @@ func normalise(st *model.AgentState) {
 	if st.BundleIDs == nil {
 		st.BundleIDs = []string{}
 	}
+	if st.LoggedProtocols == nil {
+		st.LoggedProtocols = []string{}
+	}
 	if st.AppRules == nil {
 		st.AppRules = []model.AgentAppRule{}
 	}
@@ -230,12 +234,18 @@ func webPort(p int) bool { return p == 80 || p == 443 }
 //     scope);
 //  4. else unknown.
 //
-// With a web scope, each connected socket on another port adds a note. Steering is never
-// read as decryption: only the TLS check shows that. sockets are the ones of t's sockets
-// that could be read; complete is false when some or all could not, and then sockets
-// only add notes.
+// Only TCP sockets count: with a web scope, each connected TCP socket on another port
+// adds a note, and steps 2 and 3 read those ports alone. A UDP socket never makes a
+// verdict steered or not steered; when the agent's log does not cover UDP, each distinct
+// remote UDP port adds one note ("UDP port <p>: the agent logs no UDP flows"), whatever
+// the scope. Steering is never read as decryption: only the TLS check shows that.
+// sockets are the ones of t's sockets that could be read; complete is false when some or
+// all could not, and then sockets only add notes.
 func Verdict(st model.AgentState, t Target, sockets []model.AppSocket, complete bool) model.AppAgentVerdict {
-	v := model.AppAgentVerdict{Agent: st.Agent, Verdict: model.VerdictUnknown, Flows: []model.AppFlowSummary{}, Notes: []string{}}
+	v := model.AppAgentVerdict{
+		Agent: st.Agent, Verdict: model.VerdictUnknown, Flows: []model.AppFlowSummary{}, Notes: []string{},
+		Adapter: st.Adapter, Scope: st.TrafficScope, LoggedProtocols: append([]string{}, st.LoggedProtocols...),
+	}
 	v.Err = joinErrs(st.PolicyErr, st.FlowsErr)
 	if st.Adapter == "" {
 		return v
@@ -243,10 +253,18 @@ func Verdict(st model.AgentState, t Target, sockets []model.AppSocket, complete 
 	flows := FlowsFor(st, t)
 	v.Flows = Summarise(flows)
 
-	var remotePorts []int
+	var remotePorts []int // remote ports of connected TCP sockets
+	var udpPorts []int    // remote ports of connected UDP sockets
 	for _, s := range sockets {
-		if p, ok := RemotePort(s.Remote); ok {
+		p, ok := RemotePort(s.Remote)
+		if !ok {
+			continue
+		}
+		switch {
+		case strings.EqualFold(s.Proto, model.ProtoTCP):
 			remotePorts = append(remotePorts, p)
+		case strings.EqualFold(s.Proto, model.ProtoUDP):
+			udpPorts = append(udpPorts, p)
 		}
 	}
 	var off []int // live remote ports outside a web-only scope
@@ -261,6 +279,20 @@ func Verdict(st model.AgentState, t Target, sockets []model.AppSocket, complete 
 		sort.Ints(off)
 		for _, p := range off {
 			v.Notes = append(v.Notes, "port "+strconv.Itoa(p)+" is outside the agent's web scope")
+		}
+	}
+	if !slices.ContainsFunc(st.LoggedProtocols, func(p string) bool { return strings.EqualFold(p, model.ProtoUDP) }) {
+		seen := map[int]bool{}
+		var ports []int
+		for _, p := range udpPorts {
+			if !seen[p] {
+				seen[p] = true
+				ports = append(ports, p)
+			}
+		}
+		sort.Ints(ports)
+		for _, p := range ports {
+			v.Notes = append(v.Notes, "UDP port "+strconv.Itoa(p)+": the agent logs no UDP flows")
 		}
 	}
 
