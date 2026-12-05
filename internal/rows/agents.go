@@ -92,7 +92,7 @@ func firstLine(s string) string {
 	return l[0]
 }
 
-// App builds the APP section for one application: the application, its sockets, the
+// App builds the APP section for one application: the summary, the application, its sockets, the
 // configurations that name it, each traffic agent's verdict with the application's own
 // flows, and the TLS check. Only this builder shows flows, and only the application's.
 // Times are shown in loc (nil means UTC).
@@ -101,6 +101,7 @@ func App(e model.AppExposure, loc *time.Location) []Section {
 		loc = time.UTC
 	}
 	return cleanSections([]Section{
+		{TitleAppSummary, AppSummaryRows(e)},
 		{TitleApp, []Row{appRow(e)}},
 		{TitleAppSockets, socketRows(e)},
 		{TitleAppConfigs, coverageRows(e)},
@@ -239,7 +240,7 @@ func verdictRows(e model.AppExposure, loc *time.Location, flows bool) []Row {
 func flowRow(f model.AppFlowSummary, loc *time.Location) Row {
 	dest := f.Host
 	if dest == "" {
-		dest = "(address only)"
+		dest = "(no host name)"
 	}
 	if f.Port != 0 {
 		dest += ":" + strconv.Itoa(f.Port)
