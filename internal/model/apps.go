@@ -37,6 +37,12 @@ const (
 	CoverageUnknown      = "unknown"
 )
 
+// Transport protocols, as an AgentState's LoggedProtocols names them.
+const (
+	ProtoTCP = "tcp"
+	ProtoUDP = "udp"
+)
+
 // AgentState is what onair knows about one traffic agent: software that steers or
 // inspects traffic (a secure web gateway client, a content filter, a VPN). Only an
 // agent with an adapter has its policy read; any other is present with PolicyErr set.
@@ -48,6 +54,10 @@ type AgentState struct {
 	TrafficScope   string         `json:"traffic_scope"` // ScopeWeb | ScopeAll | ScopeUnknown
 	AppRules       []AgentAppRule `json:"app_rules"`
 	ExceptionHosts int            `json:"exception_hosts"` // a count only; the list stays with the agent
+	// LoggedProtocols are the transport protocols the agent's flow log covers (ProtoTCP,
+	// ProtoUDP), as its adapter knows them from the log format. A socket on a protocol
+	// not listed cannot be confirmed steered or not from the log.
+	LoggedProtocols []string `json:"logged_protocols"`
 	// Flows are the agent's recent per-flow decisions. They reveal every application's
 	// destinations, so they never reach the snapshot JSON or the default text: only the
 	// APP section shows them, aggregated, for the one application asked about.
@@ -122,6 +132,11 @@ type AppAgentVerdict struct {
 	Flows   []AppFlowSummary `json:"flows"`
 	Notes   []string         `json:"notes"`
 	Err     string           `json:"error,omitempty"`
+	// The agent's own facts the summary reasons from. The JSON already carries them in
+	// the snapshot's network.agents, so they are not repeated here.
+	Adapter         string   `json:"-"` // empty = no adapter: the agent's policy and flows were not read
+	Scope           string   `json:"-"` // the agent's TrafficScope
+	LoggedProtocols []string `json:"-"` // the agent's LoggedProtocols
 }
 
 // AppFlowSummary aggregates the application's flows per (host, port, decision).
