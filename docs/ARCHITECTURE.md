@@ -361,7 +361,9 @@ belongs to that adapter, which reads the agent's policy and log through
 `agents.Registry`, has one line per adapter. The first adapter is for the
 Netskope Client. An adapter returns a generic `model.AgentState`: a scope
 (`web`, `all` or `unknown`), the per-app rules, an exception count, the
-policy name and the recent flows. It contains no verdict, so every agent is
+policy name, the recent flows and `LoggedProtocols`, the transport protocols
+its log format covers (the first adapter's flow templates are TCP only, so
+`["tcp"]`). It contains no verdict, so every agent is
 judged by the same code.
 
 **The verdict.** `agents.Verdict` takes the agent's state, the app, and the app's
@@ -370,12 +372,16 @@ sockets, and decides in this order:
 1. A per-app rule for the app's process, name or bundle id: that rule's action.
 2. Else the app's own flows in the log: all steered is `steered`, all bypassed
    (an exception host counts as bypassed) is `bypassed`, a mix is `partly steered`.
-3. Else, when the scope is `web` and every connected socket of the app is on a port
-   other than 80 and 443: `not steered (outside web scope)`.
+3. Else, when the scope is `web` and every connected TCP socket of the app is on a
+   port other than 80 and 443: `not steered (outside web scope)`.
 4. Else `unknown`.
 
-With a `web` scope, each connected socket on another port also adds a note,
-`port N is outside the agent's web scope`. An agent without an adapter is
+Only TCP sockets count toward steps 2 and 3. With a `web` scope, each connected
+TCP socket on another port also adds a note, `port N is outside the agent's web
+scope`. A UDP socket never makes a verdict steered or not steered: a UDP socket to
+443 is not web-scope traffic an agent with a TCP-only log can speak for. When the
+agent's `LoggedProtocols` lacks `udp`, each distinct remote UDP port adds the note
+`UDP port N: the agent logs no UDP flows`. An agent without an adapter is
 `unknown`, and a source that could not be read says why. Steering is not
 decryption: the verdict never claims it, and only the TLS check shows a
 re-signed chain.
@@ -391,7 +397,24 @@ flow only through its host. They are aggregated per
 host, port and decision with a count and the first and last time (at most 15
 rows; the rest are counted). An adapter drops every IP while it parses a log,
 so a flow whose host was an address has an empty host and shows as
-`(address only)`.
+`(no host name)`.
+
+**The summary.** `rows.AppSummaryRows` opens the APP section with a few
+sentences that say what the rows add up to. It reads only the `AppExposure`:
+each verdict carries its agent's adapter, scope and logged protocols (not in
+the JSON, which has them in `network.agents`). The rules, in order: an agent
+that steers the app with logged hosts, judged against the TLS results for
+those hosts (`LOCAL CA` on every checked one: it can read what the app sends
+inside TLS, followed once by "content the app encrypts end to end stays
+unreadable"; public on every one: no re-signing seen; a mix: counted; no
+check: press `t`); an agent that bypasses the app, by rule or from its log;
+any other agent with an adapter, in words; each TCP port outside a web-only
+scope; the UDP sockets an agent whose log lacks UDP cannot speak for;
+the agents without an adapter; the TLS check's caveat (it runs from onair,
+and a pinning app refuses a re-signed chain); and what onair does not check.
+Unreadable sockets turn the port and UDP lines into one `?` line; no agent is
+one line, and an agent detection that failed is `?`, never "none". The
+summary never names an app or a vendor: every name comes from the data.
 
 **Adding an adapter** is described in [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-traffic-agent-adapter).
 

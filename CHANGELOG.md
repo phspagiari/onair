@@ -7,6 +7,29 @@ the binary reports is stamped from the tag at build time.
 
 ## [Unreleased]
 
+### Added
+
+- **App summary.** The APP section (`onair status --app` and the Apps view's detail) opens with
+  `SUMMARY`: a few plain sentences, built by fixed rules from the rows below, on what can see or
+  read the app's traffic — whether an agent steers its HTTPS and a local CA re-signs it, ports
+  outside an agent's web scope, UDP sockets an agent's log cannot speak for, agents without an
+  adapter — with the TLS check's caveat and what onair does not check. In the Apps view the
+  Selected strip shows the selected sentence whole.
+- `logged_protocols` on each traffic agent in `--json`: the transport protocols its flow log
+  covers.
+
+### Changed
+
+- A flow logged without a host name reads `(no host name)` instead of `(address only)`.
+
+### Fixed
+
+- **UDP sockets in traffic-agent verdicts.** Only TCP sockets now count toward an agent's web
+  scope. A UDP socket to 443 was read as web traffic (an app with a chat port outside the scope
+  showed `unknown` instead of `not steered (outside web scope)`), and a UDP socket on another port
+  made a steered app `partly steered`. A UDP port the agent's log does not cover now adds the note
+  `UDP port <p>: the agent logs no UDP flows`.
+
 ## [0.2.0] — 2026-12-02
 
 ### Added

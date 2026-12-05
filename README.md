@@ -308,7 +308,8 @@ keeps the filter and `esc` clears it. While you type, every key is text, so `q` 
 not quit or switch view.
 
 `enter` opens the app's detail: exactly the APP section that `onair status --app` prints, with the
-same rows, built once in `internal/rows` (see [One app](#one-app)). `esc` goes back to the list. `t`
+same rows, built once in `internal/rows` (see [One app](#one-app)). It opens on the summary; the
+list cuts a long sentence, and the Selected strip shows the selected one whole. `esc` goes back to the list. `t`
 in the detail runs the [TLS check](#the-tls-check) against the app's five busiest hosts from the
 agents' logs, through the same code as `status --tls`, instead of the four fixed hosts; an app with
 no logged hosts connects nowhere, and the detail says so. The detail refreshes on the posture cadence, every 60 seconds
@@ -347,6 +348,12 @@ never picks one. `--json` adds an `app` object instead of the section.
 
 ```text
 APP
+  ○ Example Agent bypasses this app (rule bypass Example Chat for chat.example.com).
+  ○ TCP port 5222 is outside Example Agent's web scope: not steered by it.
+  ? 1 UDP socket (not connected): Example Agent logged no UDP flows, so whether that socket passes through it is unknown.
+  ? 1 other traffic agent (com.example.vpn.ext) has no adapter: what it sees of this app is unknown.
+  ? The TLS check runs from onair, not from the app; an app that pins certificates refuses a re-signed chain, and onair cannot tell which happened.
+    Not checked here: screen capture (see Live), Accessibility and other privacy permissions, files the app stores on disk.
   ● App             Example Chat  com.example.chat  pids 501, 502
     Socket          TCP 192.0.2.10:50000 → 198.51.100.20:5222  ESTABLISHED  pid 501
     Socket          UDP *:5353                                 pid 502
@@ -355,11 +362,13 @@ APP
   ○ Traffic agent   Example Agent        bypassed  (rule bypass Example Chat for chat.example.com)
   ! Note            port 5222 is outside the agent's web scope
     Flow            chat.example.com:443  steered ×12  01-15 08:00:00 – 01-15 09:00:00
-    Flow            (address only)        bypassed ×1  01-15 08:00:00
+    Flow            (no host name)        bypassed ×1  01-15 08:00:00
   ? Traffic agent   com.example.vpn.ext  unknown  (no adapter for this agent)
     TLS check       not run (use --tls)
 ```
 
+- **Summary** is the first lines, before the **App** row: what the rows below add up to, in plain
+  sentences (see [Reading the summary](#reading-the-summary)).
 - **App** is the name, the bundle id and the process ids that were matched.
 - **Socket** is one internet socket of the app, read with `lsof`. Without `sudo` that is the app's own
   processes only. An app owned by another user, such as a root daemon, shows its sockets as unknown
@@ -370,13 +379,14 @@ APP
 - **Traffic agent** is one row per detected traffic agent, with its verdict on this app and the rule
   that decided it. The verdict is `steered`, `bypassed`, `partly steered`,
   `not steered (outside web scope)` or `unknown`. It is read in this order: a per-app rule; else the
-  app's own flows in the agent's log; else a web-only scope when every connected socket is off ports
-  80 and 443; else `unknown`.
-- **Note** qualifies the row above it, for example a socket on a port the agent's scope does not
-  cover.
+  app's own flows in the agent's log; else a web-only scope when every connected TCP socket is off
+  ports 80 and 443; else `unknown`. Only TCP sockets count: a UDP socket never makes a verdict
+  steered or not steered.
+- **Note** qualifies the row above it, for example a TCP socket on a port the agent's scope does
+  not cover, or a UDP port the agent's log cannot speak for (`the agent logs no UDP flows`).
 - **Flow** is the agent's own record of this app's connections, aggregated per host, port and
   decision, with a count and the first and last time. No IP address is shown: a flow whose
-  destination was only an address reads `(address only)`. Flows come from the agent's log, so they
+  destination was only an address reads `(no host name)`. Flows come from the agent's log, so they
   are only what its recent tail still holds.
 - **TLS check** is the [TLS check](#the-tls-check) against the app's five hosts with the most flows,
   when there are any and you pass `--tls`; otherwise the four fixed hosts. `--tls-host` overrides
@@ -384,6 +394,35 @@ APP
 
 Steering is not decryption. A verdict of `steered` says an agent routes the app's traffic through
 it, not that it can read it; only a `LOCAL CA` in the TLS check shows a re-signed chain.
+
+### Reading the summary
+
+The summary says what the rows add up to, one sentence a line, built by fixed rules from the rows
+themselves and never guessed. `●` is something that can see or read the app's traffic, `○` a part
+of it that does not pass through, `?` what onair cannot tell. A chat app whose web traffic an agent
+steers and a local CA re-signs, with its chat port on TCP 5222, a few UDP sockets on 443 and two
+more agents onair has no adapter for, reads (after `--tls`, or `t` in the Apps view):
+
+```text
+APP
+  ● Example Agent steers this app's HTTPS (2 hosts) and ca.example.com re-signs it: the agent can read what the app sends inside TLS — hosts, timing, sizes, and any content the app does not encrypt itself.
+  ○ Content the app encrypts end to end before sending stays unreadable to it.
+  ○ TCP port 5222 is outside Example Agent's web scope: not steered by it.
+  ? 2 UDP sockets (port 443): Example Agent logged no UDP flows, so whether they pass through it is unknown.
+  ? 2 other traffic agents (com.example.filter, com.example.vpn.ext) have no adapter: what they see of this app is unknown.
+  ? The TLS check runs from onair, not from the app; an app that pins certificates refuses a re-signed chain, and onair cannot tell which happened.
+    Not checked here: screen capture (see Live), Accessibility and other privacy permissions, files the app stores on disk.
+```
+
+The first line needs both halves: the agent steers the hosts (from its flow log) and the TLS check
+saw those hosts' chains signed by a CA in the System keychain. Without the check it asks for `t`
+or `--tls`; with public chains it says no re-signing was seen. Re-signing lets the agent read what
+the app sends inside TLS, but not what the app encrypts end to end before sending. A port outside a
+web-only scope is not steered by that agent. UDP 443 is commonly QUIC; an agent whose log covers
+only TCP cannot say whether those sockets pass through it, so the line is `?`, not `○`. The caveat
+line is always there because the check runs from onair's process, not the app's: an app that pins
+certificates refuses a re-signed chain, and onair cannot see whether it did. The
+last line names what this section does not look at.
 
 onair detects traffic agents from the Network Extension configurations and the network-path system
 extensions it already reads, and a `Traffic agent` row in the NETWORK section lists each one with
