@@ -439,3 +439,15 @@ func TestNormaliseGivesLoggedProtocolsANonNilValue(t *testing.T) {
 		t.Errorf("json = %s err %v", b, err)
 	}
 }
+
+// Every adapter says what its flow log covers: an empty LoggedProtocols would read as
+// "logs no UDP" and turn a gap in the adapter into a confident note. It is a fact of
+// the log format, so it holds even when nothing could be read.
+func TestEveryAdapterSetsLoggedProtocols(t *testing.T) {
+	for _, a := range Registry {
+		st, _ := a.Read(source.Inputs{})
+		if len(st.LoggedProtocols) == 0 {
+			t.Errorf("adapter %s: no LoggedProtocols", a.ID())
+		}
+	}
+}
