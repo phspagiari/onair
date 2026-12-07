@@ -7,6 +7,8 @@ the binary reports is stamped from the tag at build time.
 
 ## [Unreleased]
 
+## [0.2.1] — 2026-12-07
+
 ### Added
 
 - **App summary.** The APP section (`onair status --app` and the Apps view's detail) opens with
@@ -130,6 +132,7 @@ The initial feature set.
   needs no `sudo`, it runs external commands only by absolute path through one
   runner, and every test fixture is synthetic.
 
-[Unreleased]: https://github.com/phspagiari/onair/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/phspagiari/onair/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/phspagiari/onair/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/phspagiari/onair/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/phspagiari/onair/releases/tag/v0.1.0
